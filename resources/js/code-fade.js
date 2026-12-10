@@ -2,6 +2,11 @@ import { SNIPPETS } from './code-rain.js';
 
 const GLYPHS = '01<>/\\{}[]#$%&*+=-_|:;abcdef0123456789';
 const BG = '4,4,4';
+const BG_SOLID = `rgb(${BG})`;
+/** Todos los caracteres que puede mostrar la lluvia (para el atlas de glifos). */
+const CHARSET = [...new Set((SNIPPETS.join('') + GLYPHS).split(''))].filter((c) => c !== ' ');
+const GLYPH_INDEX = new Map(CHARSET.map((c, i) => [c, i]));
+const MUTATE = [...GLYPHS].map((c) => GLYPH_INDEX.get(c));
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 /** Caída con aceleración (como gravedad), pero arrancando con algo de velocidad. */
@@ -13,17 +18,23 @@ const fall = (t) => 0.3 * t + 0.7 * t * t;
  *   cover()  → las columnas caen y cubren la pantalla; luego la lluvia sigue
  *              cayendo sin parar sobre fondo negro (para el login).
  *   drain()  → la lluvia "drena" hacia abajo y revela lo que hay debajo.
+ *
+ * Rendimiento: los caracteres se pintan desde un atlas pre-renderizado
+ * (drawImage + globalAlpha) en vez de fillText con un color distinto por
+ * carácter, y los bordes difuminados de cada columna son imágenes fijas en vez
+ * de un degradado nuevo por columna y por cuadro.
  */
 export class CodeStorm {
     /**
      * @param {HTMLCanvasElement} canvas
-     * @param {{ reduceMotion?: boolean }} options
+     * @param {{ reduceMotion?: boolean, onStateChange?: (state: string) => void }} options
      */
-    constructor(canvas, { reduceMotion = false } = {}) {
+    constructor(canvas, { reduceMotion = false, onStateChange = () => {} } = {}) {
         this.canvas = canvas;
         this.ctx = canvas.getContext('2d');
         this.reduceMotion = reduceMotion;
-        this.state = 'idle'; // idle | in | rain | out | static
+        this.onStateChange = onStateChange;
+        this._state = 'idle'; // idle | in | rain | out | static
         this.running = false;
         this.frame = this.frame.bind(this);
 
@@ -34,6 +45,16 @@ export class CodeStorm {
                 if (this.state === 'static') this.drawStatic();
             }
         });
+    }
+
+    get state() {
+        return this._state;
+    }
+
+    set state(value) {
+        if (value === this._state) return;
+        this._state = value;
+        this.onStateChange(value);
     }
 
     get active() {
@@ -118,13 +139,16 @@ export class CodeStorm {
         this.travel = h + this.trail * this.lh + this.fade;
         this.accent = hexToRgb(color);
         this.residue = paintResidue(w, h, dpr, this.colW, this.lh, this.font);
+        this.atlas = buildAtlas(this.colW, this.lh, dpr, this.font, this.boldFont, this.accent);
+        this.caps = buildCaps(this.fade, dpr);
 
         this.columns = Array.from({ length: Math.ceil(w / this.colW) }, (_, i) => {
             let text = '';
             while (text.length < 300) text += SNIPPETS[Math.floor(Math.random() * SNIPPETS.length)] + '  ';
             return {
                 x: i * this.colW + this.colW / 2,
-                text: text.split(''),
+                // índice de glifo por carácter (-1 = espacio)
+                text: Int16Array.from(text, (c) => GLYPH_INDEX.get(c) ?? -1),
                 inDelay: rand(0, 220),
                 inDur: rand(520, 760),
                 accent: Math.random() < 0.22,
@@ -170,20 +194,18 @@ export class CodeStorm {
             return;
         }
 
-        const { ctx, w, h, lh, trail, fade, travel, dpr } = this;
+        const { ctx, w, h, lh, trail, fade, travel } = this;
         const dt = Math.min(0.05, (now - this.last) / 1000);
         this.last = now;
         const t = now - this.phaseStart;
 
         ctx.clearRect(0, 0, w, h);
-        ctx.font = this.font;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
+        ctx.fillStyle = BG_SOLID;
 
         // los caracteres cambian mientras caen
         for (let k = 0; k < 8; k++) {
             const col = this.columns[Math.floor(Math.random() * this.columns.length)];
-            col.text[Math.floor(Math.random() * col.text.length)] = GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+            col.text[Math.floor(Math.random() * col.text.length)] = MUTATE[Math.floor(Math.random() * MUTATE.length)];
         }
 
         if (this.state === 'in') {
@@ -201,7 +223,6 @@ export class CodeStorm {
                 this.onCovered = null;
             }
         } else if (this.state === 'rain') {
-            ctx.fillStyle = `rgb(${BG})`;
             ctx.fillRect(0, 0, w, h);
             ctx.globalAlpha = 0.9;
             ctx.drawImage(this.residue, 0, 0, w, h);
@@ -244,22 +265,19 @@ export class CodeStorm {
 
     /** Franja oscura de una columna entre top y bottom, con bordes difuminados. */
     paintBand(col, top, bottom) {
-        const { ctx, h, fade, colW, dpr } = this;
+        const { ctx, h, fade, colW, dpr, caps } = this;
         const y0 = Math.max(0, top);
         const y1 = Math.min(h, bottom);
         if (y1 <= y0) return;
 
-        const span = Math.max(1, bottom - top);
-        const edge = Math.min(0.5, fade / span);
-        const g = ctx.createLinearGradient(0, top, 0, bottom);
-        g.addColorStop(0, `rgba(${BG},0)`);
-        g.addColorStop(edge, `rgba(${BG},1)`);
-        g.addColorStop(1 - edge, `rgba(${BG},1)`);
-        g.addColorStop(1, `rgba(${BG},0)`);
-
+        // mismo resultado que un degradado 0 → 1 → 1 → 0 con bordes de `fade` px
+        const edge = Math.min(fade, (bottom - top) / 2);
         const left = col.x - colW / 2;
-        ctx.fillStyle = g;
-        ctx.fillRect(left, y0, colW + 0.5, y1 - y0);
+        const width = colW + 0.5;
+        ctx.drawImage(caps.down, left, top, width, edge);
+        if (bottom - edge > top + edge) ctx.fillRect(left, top + edge, width, bottom - top - 2 * edge);
+        ctx.drawImage(caps.up, left, bottom - edge, width, edge);
+
         ctx.globalAlpha = 0.9;
         ctx.drawImage(this.residue, left * dpr, y0 * dpr, colW * dpr, (y1 - y0) * dpr, left, y0, colW, y1 - y0);
         ctx.globalAlpha = 1;
@@ -267,33 +285,44 @@ export class CodeStorm {
 
     /** Estela: cabeza brillante y caracteres que se apagan hacia arriba. */
     drawStream(col, headY, length, offset, strength, clipTop = -Infinity) {
-        const { ctx, h, lh, accent } = this;
+        const { ctx, h, lh, atlas } = this;
+        const { canvas, cellW, cellH, sw, sh } = atlas;
+        const text = col.text;
+        const n = text.length;
+
         for (let k = 0; k < length; k++) {
             const y = headY - k * lh;
             if (y < -lh || y > h + lh || y < clipTop) continue;
-            const ch = col.text[(k + offset) % col.text.length];
-            if (ch === ' ') continue;
+            const glyph = text[(k + offset) % n];
+            if (glyph < 0) continue;
 
-            const a = (1 - k / length) ** 1.6 * strength;
+            let row;
+            let alpha;
             if (k === 0) {
-                ctx.font = this.boldFont;
-                ctx.fillStyle = `rgba(255,255,255,${0.95 * strength})`;
+                row = 0; // cabeza: blanca y en negrita
+                alpha = 0.95 * strength;
             } else {
-                if (k === 1) ctx.font = this.font;
-                ctx.fillStyle =
-                    col.accent || k < 3
-                        ? `rgba(${accent[0]},${accent[1]},${accent[2]},${a * 0.9})`
-                        : `rgba(190,190,190,${a * 0.7})`;
+                const a = (1 - k / length) ** 1.6 * strength;
+                if (col.accent || k < 3) {
+                    row = 1; // color de acento
+                    alpha = a * 0.9;
+                } else {
+                    row = 2; // gris
+                    alpha = a * 0.7;
+                }
             }
-            ctx.fillText(ch, col.x, y);
+            if (alpha < 0.012) continue;
+
+            ctx.globalAlpha = alpha;
+            ctx.drawImage(canvas, glyph * sw, row * sh, sw, sh, col.x - cellW / 2, y - cellH / 2, cellW, cellH);
         }
-        ctx.font = this.font;
+        ctx.globalAlpha = 1;
     }
 
     /** Versión sin animación (prefers-reduced-motion). */
     drawStatic() {
         const { ctx, w, h } = this;
-        ctx.fillStyle = `rgb(${BG})`;
+        ctx.fillStyle = BG_SOLID;
         ctx.fillRect(0, 0, w, h);
         ctx.drawImage(this.residue, 0, 0, w, h);
     }
@@ -318,6 +347,53 @@ function paintResidue(w, h, dpr, colW, lh, font) {
         }
     }
     return c;
+}
+
+/**
+ * Atlas de glifos: cada carácter pintado una vez por variante
+ * (fila 0 = cabeza blanca en negrita, 1 = acento, 2 = gris), a la resolución
+ * real de la pantalla. Las celdas llevan margen para que no se mezclen.
+ */
+function buildAtlas(colW, lh, dpr, font, boldFont, accent) {
+    const cellW = colW + 6;
+    const cellH = lh + 8;
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(CHARSET.length * cellW * dpr);
+    c.height = Math.ceil(3 * cellH * dpr);
+    const ctx = c.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const rows = [
+        [boldFont, '#ffffff'],
+        [font, `rgb(${accent[0]},${accent[1]},${accent[2]})`],
+        [font, 'rgb(190,190,190)'],
+    ];
+    rows.forEach(([f, color], r) => {
+        ctx.font = f;
+        ctx.fillStyle = color;
+        CHARSET.forEach((ch, i) => ctx.fillText(ch, i * cellW + cellW / 2, r * cellH + cellH / 2));
+    });
+
+    return { canvas: c, cellW, cellH, sw: cellW * dpr, sh: cellH * dpr };
+}
+
+/** Bordes difuminados de las franjas: transparente → fondo (down) y al revés (up). */
+function buildCaps(fade, dpr) {
+    const make = (from, to) => {
+        const c = document.createElement('canvas');
+        c.width = 1;
+        c.height = Math.max(1, Math.round(fade * dpr));
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 0, c.height);
+        g.addColorStop(0, `rgba(${BG},${from})`);
+        g.addColorStop(1, `rgba(${BG},${to})`);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 1, c.height);
+        return c;
+    };
+    return { down: make(0, 1), up: make(1, 0) };
 }
 
 function hexToRgb(hex) {

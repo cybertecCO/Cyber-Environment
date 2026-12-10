@@ -17,7 +17,6 @@
     <script>
         window.CYBER_ENV = {{ Js::from([
             'apps' => $apps,
-            'notifications' => $portal['notifications'],
             'isAdmin' => $isAdmin,
             'routes' => [
                 'login' => route('admin.login'),
@@ -87,20 +86,6 @@
                 <span class="clock__label">BOG</span>
                 <time id="clock-time">--:--:--</time>
                 <span id="clock-date" class="clock__date"></span>
-            </div>
-
-            <div class="notify">
-                <button type="button" id="notify-toggle" class="icon-btn" aria-haspopup="true" aria-expanded="false" aria-controls="notify-panel" aria-label="Notificaciones">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"/></svg>
-                    <span id="notify-count" class="icon-btn__badge" hidden>0</span>
-                </button>
-                <div id="notify-panel" class="notify__panel" hidden>
-                    <div class="notify__head">
-                        <span>// Notificaciones</span>
-                        <button type="button" id="notify-read-all" class="text-btn">Marcar como leídas</button>
-                    </div>
-                    <ul id="notify-list" class="notify__list"></ul>
-                </div>
             </div>
         </div>
     </header>

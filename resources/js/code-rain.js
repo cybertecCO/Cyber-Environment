@@ -10,7 +10,7 @@ export const SNIPPETS = [
     'const planet = new Planet(canvas, apps);',
     'planet.focus({ lat: 34.0, lon: -28.0 });',
     '// sincronizando nodos del entorno',
-    '// TODO: notificaciones en tiempo real',
+    '// TODO: nuevos nodos en camino',
     'git pull origin main && composer install --no-dev',
     'php artisan optimize',
     'php artisan config:cache',
@@ -25,7 +25,7 @@ export const SNIPPETS = [
     "export const ENV = 'cyber-environment';",
     '0x7f3a 0x00ff 0x1c2b 0x9e41 0x5d0c 0xa7f2',
     "return response()->json(['status' => 'ok']);",
-    "await fetch('/api/notificaciones');",
+    "await fetch('/api/nodos');",
     'chmod 640 storage/logs/*.log',
     'while (scanning) { sector = (sector + 1) % 360; }',
     '> handshake tls 1.3 :: cipher aes-256-gcm',
@@ -76,12 +76,24 @@ export class CodeRain {
         this.resize();
         window.addEventListener('resize', () => this.resize());
 
-        if (reduceMotion) {
-            this.draw(0);
-        } else {
-            this.frame = this.frame.bind(this);
-            requestAnimationFrame(this.frame);
-        }
+        this.paused = false;
+        this.looping = false;
+        this.frame = this.frame.bind(this);
+        if (reduceMotion) this.draw(0);
+        else this.start();
+    }
+
+    start() {
+        if (this.looping) return;
+        this.looping = true;
+        this.last = performance.now();
+        requestAnimationFrame(this.frame);
+    }
+
+    /** Congela la capa (p. ej. mientras la lluvia del login tapa todo). */
+    setPaused(paused) {
+        this.paused = paused;
+        if (!paused && !this.reduceMotion) this.start();
     }
 
     /** Usa la fuente monoespaciada del sitio (variable CSS --font-code). */
@@ -140,6 +152,10 @@ export class CodeRain {
     }
 
     frame(now) {
+        if (this.paused) {
+            this.looping = false;
+            return;
+        }
         requestAnimationFrame(this.frame);
         const dt = Math.min((now - this.last) / 1000 || 0, 0.1);
         this.last = now;
@@ -195,23 +211,37 @@ export class CodeRain {
         ctx.textBaseline = 'middle';
 
         const [ar, ag, ab] = this.accent.map(Math.round);
+        const accent = `rgb(${ar},${ag},${ab})`;
         const cx = w / 2;
         const cy = h * 0.43;
         const maxR = Math.hypot(cx, cy);
 
+        // Un solo color por tipo de texto; la transparencia va en globalAlpha
+        // (cambiar fillStyle con un rgba distinto por línea es lo que más cuesta).
+        let current = '';
+        const fill = (color, alpha) => {
+            if (color !== current) {
+                ctx.fillStyle = color;
+                current = color;
+            }
+            ctx.globalAlpha = alpha;
+        };
+
         for (const col of this.columns) {
-            col.lines.forEach((line, i) => {
+            const lines = col.lines;
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
                 const y = i * lh - col.offset + lh / 2;
-                if (y < -lh || y > h + lh) return;
+                if (y < -lh || y > h + lh) continue;
 
                 // se desvanece arriba/abajo y alrededor del planeta
                 const edge = Math.min(1, y / (h * 0.18), (h - y) / (h * 0.18));
                 const radial = Math.hypot(col.x + 120 - cx, y - cy) / maxR;
                 const around = 0.3 + 0.7 * Math.min(1, Math.max(0, (radial - 0.12) / 0.45));
                 const base = Math.max(0, edge) * around;
-                if (base <= 0.01) return;
+                if (base <= 0.01) continue;
 
-                ctx.fillStyle = `rgba(110,110,110,${0.14 * base})`;
+                fill('rgb(110,110,110)', 0.14 * base);
                 ctx.fillText(line.num, col.x, y);
 
                 let text = line.text;
@@ -227,17 +257,18 @@ export class CodeRain {
                 if (line.hot > 0) {
                     const shown = text.slice(0, Math.ceil(text.length * line.typed));
                     const fadeOut = Math.min(1, line.hot);
-                    ctx.fillStyle = `rgba(${ar},${ag},${ab},${0.75 * base * fadeOut})`;
+                    fill(accent, 0.75 * base * fadeOut);
                     ctx.fillText(shown, tx, y);
                     if (line.typed < 1) {
                         const cw = ctx.measureText(shown).width;
                         ctx.fillRect(tx + cw + 2, y - this.fontSize / 2, this.fontSize * 0.6, this.fontSize);
                     }
                 } else {
-                    ctx.fillStyle = `rgba(170,170,170,${0.13 * base})`;
+                    fill('rgb(170,170,170)', 0.13 * base);
                     ctx.fillText(text, tx, y);
                 }
-            });
+            }
         }
+        ctx.globalAlpha = 1;
     }
 }

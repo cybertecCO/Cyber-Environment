@@ -4,7 +4,7 @@ Portal interno de **Cybertec**: un planeta 3D interactivo desde el que se accede
 
 Construido con **Laravel 13** (PHP 8.3+) y **Three.js**, compilado con Vite.
 
-## Editar aplicaciones y notificaciones
+## Editar aplicaciones
 
 Todo el contenido está en [`config/portal.php`](config/portal.php):
 
@@ -14,8 +14,6 @@ Todo el contenido está en [`config/portal.php`](config/portal.php):
 | `code` | Etiqueta corta que aparece sobre el planeta |
 | `color`, `color_alt` | Colores que toma el portal al seleccionar la app |
 | `lat`, `lon` | Ubicación del nodo en el planeta (grados) |
-
-Las notificaciones de la campana también se definen ahí (`notifications`). Las que vienen son **de ejemplo**.
 
 > Cambiar `config/portal.php` **no** requiere recompilar: es PHP.
 

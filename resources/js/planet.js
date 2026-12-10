@@ -16,6 +16,7 @@ import {
     ShaderMaterial,
     Sphere,
     SphereGeometry,
+    Matrix4,
     Mesh,
     Sprite,
     SpriteMaterial,
@@ -33,6 +34,9 @@ const FOCUS_LATITUDE = 26;
 const BASE_COLOR = '#b8b8b8';
 /** Desplazamiento vertical del encuadre (fracción del alto de la pantalla). */
 const VIEW_SHIFT = 0.07;
+/** Si el promedio de un cuadro supera esto (≈45 fps), se baja la resolución interna. */
+const SLOW_FRAME = 1 / 45;
+const MIN_PIXEL_RATIO = 1;
 
 export function latLonToVec3(lat, lon, radius = 1) {
     const la = lat * DEG;
@@ -241,8 +245,12 @@ export class Planet {
         this.onHover = onHover;
         this.isSmall = Math.min(window.innerWidth, window.innerHeight) < 700;
 
-        this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        // En pantallas de alta densidad el antialias por hardware casi no se nota
+        // (los puntos ya son cuadrados) y cuesta mucho: solo se activa en DPR 1.
+        const dpr = window.devicePixelRatio || 1;
+        this.pixelRatio = Math.min(dpr, 2);
+        this.renderer = new WebGLRenderer({ canvas, antialias: dpr < 1.5, alpha: true, powerPreference: 'high-performance' });
+        this.renderer.setPixelRatio(this.pixelRatio);
         this.renderer.setClearColor(0x000000, 0);
 
         this.scene = new Scene();
@@ -264,6 +272,10 @@ export class Planet {
         this.placing = false;
         this.onPlace = () => {};
         this.ghost = null;
+        this.paused = false;
+        this.looping = false;
+        this.perf = { frames: -60, time: 0 };
+        this.tmp = { world: new Vector3(), proj: new Vector3(), inv: new Matrix4(), ndc: new Vector2(), sphere: new Sphere(new Vector3(), 1) };
 
         this.accent = new Color(BASE_COLOR);
         this.accentTarget = new Color(BASE_COLOR);
@@ -292,7 +304,55 @@ export class Planet {
 
         this.timer = new Timer();
         this.tick = this.tick.bind(this);
+        this.start();
+
+        // al volver a la pestaña, el primer cuadro trae un delta enorme: no lo medimos
+        document.addEventListener('visibilitychange', () => this.resetPerf());
+    }
+
+    start() {
+        if (this.looping) return;
+        this.looping = true;
         requestAnimationFrame(this.tick);
+    }
+
+    /** Congela el render (p. ej. mientras la lluvia de código tapa todo). */
+    setPaused(paused) {
+        if (this.paused === paused) return;
+        this.paused = paused;
+        if (!paused) {
+            this.resetPerf();
+            this.start();
+        }
+    }
+
+    resetPerf() {
+        this.perf.frames = -30;
+        this.perf.time = 0;
+    }
+
+    /**
+     * Calidad adaptativa: si el equipo no sostiene ~45 fps, baja un poco la
+     * resolución interna del WebGL (nunca por debajo de 1×). En equipos que van
+     * bien no cambia nada.
+     */
+    measure(raw) {
+        if (this.reduceMotion || this.pixelRatio <= MIN_PIXEL_RATIO) return;
+        const p = this.perf;
+        p.frames++;
+        if (p.frames <= 0 || raw > 0.25) return;
+        p.time += raw;
+        if (p.frames < 90) return;
+
+        if (p.time / p.frames > SLOW_FRAME) {
+            this.pixelRatio = Math.max(MIN_PIXEL_RATIO, this.pixelRatio - 0.25);
+            this.renderer.setPixelRatio(this.pixelRatio);
+            this.resize();
+            p.frames = -20;
+        } else {
+            p.frames = 0;
+        }
+        p.time = 0;
     }
 
     /* ---------------------------- construcción ---------------------------- */
@@ -498,13 +558,14 @@ export class Planet {
 
     /** Convierte un punto de la pantalla en lat/lon sobre la superficie (o null si no toca el planeta). */
     latLonAt(clientX, clientY) {
+        const { ndc, sphere, inv, proj } = this.tmp;
         const rect = this.canvas.getBoundingClientRect();
-        const ndc = new Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+        ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
         this.raycaster.setFromCamera(ndc, this.camera);
-        const hit = this.raycaster.ray.intersectSphere(new Sphere(new Vector3(), 1), new Vector3());
+        const hit = this.raycaster.ray.intersectSphere(sphere, proj);
         if (!hit) return null;
 
-        const local = hit.applyMatrix4(this.globe.matrixWorld.clone().invert()).normalize();
+        const local = hit.applyMatrix4(inv.copy(this.globe.matrixWorld).invert()).normalize();
         return {
             lat: MathUtils.clamp(Math.asin(local.y) / DEG, -85, 85),
             lon: Math.atan2(local.x, local.z) / DEG,
@@ -682,9 +743,15 @@ export class Planet {
     }
 
     tick(now) {
+        if (this.paused) {
+            this.looping = false;
+            return;
+        }
         requestAnimationFrame(this.tick);
         this.timer.update(now);
-        const dt = Math.min(this.timer.getDelta(), 0.05);
+        const raw = this.timer.getDelta();
+        const dt = Math.min(raw, 0.05);
+        this.measure(raw);
         const t = this.timer.getElapsed();
         const r = this.rot;
 
@@ -729,10 +796,10 @@ export class Planet {
     }
 
     updateMarkers(t, dt) {
-        const world = new Vector3();
+        const { world, proj } = this.tmp;
         for (const m of this.markers) {
             world.copy(m.tip).applyMatrix4(this.globe.matrixWorld);
-            const facing = world.clone().normalize().z;
+            const facing = world.z / world.length();
             const visible = smoothstep(-0.05, 0.3, facing);
 
             const active = m.id === this.selectedId || m.id === this.hoveredId;
@@ -748,16 +815,16 @@ export class Planet {
             m.wave.scale.setScalar(0.085 + p * (0.22 + m.emphasis * 0.12));
             m.wave.material.opacity = (1 - p) * visible * dim * 0.9;
 
-            const projected = world.clone().project(this.camera);
-            m.screen.x = (projected.x * 0.5 + 0.5) * this.width;
-            m.screen.y = (-projected.y * 0.5 + 0.5) * this.height;
+            proj.copy(world).project(this.camera);
+            m.screen.x = (proj.x * 0.5 + 0.5) * this.width;
+            m.screen.y = (-proj.y * 0.5 + 0.5) * this.height;
             m.screen.visible = visible;
         }
 
         if (this.ghost) {
             const g = this.ghost;
             world.copy(g.tip).applyMatrix4(this.globe.matrixWorld);
-            const visible = smoothstep(-0.05, 0.3, world.clone().normalize().z);
+            const visible = smoothstep(-0.05, 0.3, world.z / world.length());
             const blink = this.reduceMotion ? 1 : 0.55 + 0.45 * Math.sin(t * 8);
             g.head.scale.setScalar(0.11);
             g.head.material.opacity = visible * blink;

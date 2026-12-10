@@ -2,7 +2,7 @@ import { Planet } from './planet.js';
 import { CodeRain } from './code-rain.js';
 import { initAdmin } from './admin.js';
 
-const { apps = [], notifications = [], isAdmin = false, routes = {} } = window.CYBER_ENV ?? {};
+const { apps = [], isAdmin = false, routes = {} } = window.CYBER_ENV ?? {};
 
 const DEFAULT_ACCENT = '#d6d6d6';
 const DEFAULT_ACCENT_ALT = '#7a7a7a';
@@ -279,123 +279,43 @@ function setHover(id) {
 /* Posicionamiento de etiquetas y lente sobre el planeta               */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Se llama en cada cuadro del planeta. Solo toca el DOM cuando el valor cambia:
+ * escribir estilos/texto idénticos 60 veces por segundo también cuesta.
+ */
+const domCache = new WeakMap();
+
+function setStyle(el, prop, value) {
+    let cache = domCache.get(el);
+    if (!cache) domCache.set(el, (cache = {}));
+    if (cache[prop] === value) return;
+    cache[prop] = value;
+    el.style[prop] = value;
+}
+
+function setText(el, value) {
+    if (el.textContent !== value) el.textContent = value;
+}
+
 function onFrame(markers, view) {
     for (const m of markers) {
         const el = els.labels.get(m.id);
         if (!el) continue;
         const { x, y, visible } = m.screen;
-        el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
-        el.style.opacity = visible.toFixed(2);
-        el.style.pointerEvents = visible > 0.4 ? 'auto' : 'none';
+        const transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+        const opacity = visible.toFixed(2);
+        setStyle(el, 'transform', transform);
+        setStyle(el, 'opacity', opacity);
+        setStyle(el, 'pointerEvents', visible > 0.4 ? 'auto' : 'none');
 
         if (selected?.id === m.id) {
-            els.lens.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
-            els.lens.style.opacity = visible.toFixed(2);
+            setStyle(els.lens, 'transform', transform);
+            setStyle(els.lens, 'opacity', opacity);
         }
     }
 
-    els.hudLat.textContent = `${Math.abs(view.lat).toFixed(1).padStart(4, '0')}° ${view.lat >= 0 ? 'N' : 'S'}`;
-    els.hudLon.textContent = `${Math.abs(view.lon).toFixed(1).padStart(5, '0')}° ${view.lon >= 0 ? 'E' : 'O'}`;
-}
-
-/* ------------------------------------------------------------------ */
-/* Notificaciones                                                      */
-/* ------------------------------------------------------------------ */
-
-function initNotifications() {
-    const toggle = $('#notify-toggle');
-    const panel = $('#notify-panel');
-    const list = $('#notify-list');
-    const count = $('#notify-count');
-    const KEY = 'cyber-env:read-notifications';
-
-    const readIds = () => {
-        try {
-            return new Set(JSON.parse(localStorage.getItem(KEY) ?? '[]'));
-        } catch {
-            return new Set();
-        }
-    };
-    const save = (set) => localStorage.setItem(KEY, JSON.stringify([...set]));
-
-    const render = () => {
-        const read = readIds();
-        const unread = notifications.filter((n) => !read.has(n.id)).length;
-        count.hidden = unread === 0;
-        count.textContent = String(unread);
-        toggle.classList.toggle('has-unread', unread > 0);
-
-        list.replaceChildren();
-        if (!notifications.length) {
-            const li = document.createElement('li');
-            li.className = 'notify__empty';
-            li.textContent = 'Sin notificaciones por ahora.';
-            list.append(li);
-            return;
-        }
-        for (const n of notifications) {
-            const app = apps.find((a) => a.id === n.app);
-            const li = document.createElement('li');
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'notify__item' + (read.has(n.id) ? '' : ' is-unread');
-            btn.style.setProperty('--node', app?.color ?? DEFAULT_ACCENT);
-
-            const meta = document.createElement('span');
-            meta.className = 'notify__meta';
-            meta.textContent = `${app ? app.code : 'SYS'} · ${formatDate(n.date)}`;
-            const title = document.createElement('span');
-            title.className = 'notify__title';
-            title.textContent = n.title;
-            const text = document.createElement('span');
-            text.className = 'notify__body';
-            text.textContent = n.body;
-
-            btn.append(meta, title, text);
-            btn.addEventListener('click', () => {
-                const set = readIds();
-                set.add(n.id);
-                save(set);
-                render();
-                if (app) {
-                    close();
-                    select(app.id);
-                }
-            });
-            li.append(btn);
-            list.append(li);
-        }
-    };
-
-    const open = () => {
-        panel.hidden = false;
-        toggle.setAttribute('aria-expanded', 'true');
-    };
-    const close = () => {
-        panel.hidden = true;
-        toggle.setAttribute('aria-expanded', 'false');
-    };
-
-    toggle.addEventListener('click', (e) => {
-        e.stopPropagation();
-        panel.hidden ? open() : close();
-    });
-    $('#notify-read-all').addEventListener('click', () => {
-        save(new Set(notifications.map((n) => n.id)));
-        render();
-    });
-    document.addEventListener('click', (e) => {
-        if (!panel.hidden && !panel.contains(e.target) && e.target !== toggle) close();
-    });
-
-    render();
-    return { close, isOpen: () => !panel.hidden };
-}
-
-function formatDate(value) {
-    const d = new Date(`${value}T12:00:00`);
-    if (Number.isNaN(d.getTime())) return value;
-    return d.toLocaleDateString('es-CO', { day: '2-digit', month: 'short' });
+    setText(els.hudLat, `${Math.abs(view.lat).toFixed(1).padStart(4, '0')}° ${view.lat >= 0 ? 'N' : 'S'}`);
+    setText(els.hudLon, `${Math.abs(view.lon).toFixed(1).padStart(5, '0')}° ${view.lon >= 0 ? 'E' : 'O'}`);
 }
 
 /* ------------------------------------------------------------------ */
@@ -481,13 +401,16 @@ renderApps();
 
 els.detailClose.addEventListener('click', deselect);
 
-const notify = initNotifications();
-
 admin = initAdmin({
     isAdmin,
     routes,
     planet,
     reduceMotion,
+    // mientras la lluvia de código tapa la pantalla, lo de abajo no se dibuja
+    setBackdropPaused: (paused) => {
+        planet?.setPaused(paused);
+        rain.setPaused(paused);
+    },
     portal: {
         addApp,
         removeApp,
@@ -504,8 +427,7 @@ document.addEventListener('keydown', (e) => {
     if (admin.isBusy()) return;
 
     if (e.key === 'Escape') {
-        if (notify.isOpen()) notify.close();
-        else deselect();
+        deselect();
     } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
         e.preventDefault();
         step(1);

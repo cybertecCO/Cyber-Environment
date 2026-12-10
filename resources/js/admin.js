@@ -16,12 +16,23 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
  *   routes: { login: string, logout: string, apps: string },
  *   planet: import('./planet.js').Planet | null,
  *   reduceMotion: boolean,
+ *   setBackdropPaused?: (paused: boolean) => void,
  *   portal: { addApp: Function, removeApp: Function, select: Function, deselect: Function, selected: Function, refresh: Function },
  * }} ctx
  */
-export function initAdmin({ isAdmin, routes, planet, reduceMotion, portal }) {
+export function initAdmin({ isAdmin, routes, planet, reduceMotion, portal, setBackdropPaused = () => {} }) {
     const body = document.body;
-    const storm = new CodeStorm($('#code-fade'), { reduceMotion });
+    const storm = new CodeStorm($('#code-fade'), {
+        reduceMotion,
+        // in: la lluvia cae y tapa → el portal se congela (casi no se ve y así
+        // la lluvia tiene todo el rendimiento). rain/static: totalmente tapado →
+        // ni se pinta. out/idle: vuelve a animarse antes de quedar a la vista.
+        onStateChange: (state) => {
+            const covering = state === 'in' || state === 'rain' || state === 'static';
+            setBackdropPaused(covering);
+            body.classList.toggle('is-covered', state === 'rain' || state === 'static');
+        },
+    });
     const login = $('#admin-login');
     const loginForm = $('#admin-login-form');
     const loginError = $('#admin-login-error');

@@ -116,32 +116,4 @@ return [
         ],
     ],
 
-    /*
-    |--------------------------------------------------------------------------
-    | Notificaciones
-    |--------------------------------------------------------------------------
-    |
-    | Avisos que aparecen en la campana. Son de EJEMPLO: reemplázalos por los
-    | reales (o conéctalos a una base de datos / API más adelante).
-    | "app" debe coincidir con el id de una aplicación (o null).
-    |
-    */
-
-    'notifications' => [
-        [
-            'id' => 'bienvenida',
-            'app' => null,
-            'title' => 'Bienvenido a Cyber-Environment',
-            'body' => 'Todas las aplicaciones de Cybertec ahora están a un clic desde este portal.',
-            'date' => '2026-12-10',
-        ],
-        [
-            'id' => 'ejemplo-helpdesk',
-            'app' => 'helpdesk',
-            'title' => 'Aviso de ejemplo',
-            'body' => '¿Necesitas soporte? Abre un ticket desde Helpdesk.',
-            'date' => '2026-12-10',
-        ],
-    ],
-
 ];
