@@ -33,6 +33,7 @@
     --accent-line: color-mix(in srgb, var(--accent) 45%, transparent);
 
     --sans: var(--font-display, 'Space Grotesk'), ui-sans-serif, system-ui, sans-serif;
+    --brand: var(--font-brand, 'Orbitron'), var(--font-display, 'Space Grotesk'), ui-sans-serif, sans-serif;
     --mono: var(--font-code, 'JetBrains Mono'), ui-monospace, 'Cascadia Code', Consolas, monospace;
 
     --pad: clamp(18px, 2.6vw, 36px);
@@ -370,17 +371,11 @@ body:not(.has-selection) .lens {
 }
 
 .brand__mark {
-    width: 34px;
-    height: 34px;
-    fill: none;
-    stroke: var(--fg);
-    stroke-width: 1.2;
-}
-
-.brand__mark .brand__core {
-    fill: var(--accent);
-    stroke: none;
-    filter: drop-shadow(0 0 4px var(--accent));
+    display: block;
+    width: auto;
+    height: 38px;
+    filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 45%, transparent));
+    transition: filter 0.9s var(--ease);
 }
 
 .brand__text {
@@ -391,9 +386,10 @@ body:not(.has-selection) .lens {
 
 .brand__name {
     white-space: nowrap;
-    font-weight: 500;
+    font-family: var(--brand);
+    font-weight: 600;
     font-size: 14px;
-    letter-spacing: 0.28em;
+    letter-spacing: 0.2em;
 }
 
 .brand__sub {
@@ -663,9 +659,10 @@ body:not(.has-selection) .lens {
 }
 
 .index__name {
+    font-family: var(--brand);
     font-weight: 500;
-    font-size: 15px;
-    letter-spacing: 0.01em;
+    font-size: 13.5px;
+    letter-spacing: 0.06em;
 }
 
 .index__cat {
@@ -775,10 +772,11 @@ body:not(.has-selection) .lens {
 
 .hero__title {
     margin: 0;
-    font-weight: 300;
-    font-size: clamp(26px, 3.3vw, 50px);
-    line-height: 1.04;
-    letter-spacing: -0.02em;
+    font-family: var(--brand);
+    font-weight: 500;
+    font-size: clamp(20px, 2.6vw, 40px);
+    line-height: 1.15;
+    letter-spacing: 0.02em;
     text-shadow: 0 0 40px rgb(0 0 0 / 0.9);
 }
 
@@ -860,11 +858,12 @@ body:not(.has-selection) .lens {
 }
 
 .detail__name {
-    margin: 0 0 10px;
-    font-weight: 500;
-    font-size: clamp(30px, 3vw, 40px);
-    line-height: 1;
-    letter-spacing: -0.01em;
+    margin: 0 0 12px;
+    font-family: var(--brand);
+    font-weight: 600;
+    font-size: clamp(24px, 2.4vw, 32px);
+    line-height: 1.05;
+    letter-spacing: 0.03em;
 }
 
 .detail__desc {
@@ -1086,10 +1085,26 @@ kbd {
     font-family: var(--mono);
 }
 
+.boot__mark {
+    display: block;
+    width: auto;
+    height: 56px;
+    margin-bottom: 18px;
+    filter: drop-shadow(0 0 14px rgb(255 255 255 / 0.35));
+    animation: boot-mark 1.4s var(--ease) both;
+}
+
+@keyframes boot-mark {
+    0% { opacity: 0; filter: drop-shadow(0 0 0 transparent) blur(6px); }
+    40% { opacity: 1; }
+}
+
 .boot__brand {
     margin: 0 0 18px;
-    font-size: 13px;
-    letter-spacing: 0.34em;
+    font-family: var(--brand);
+    font-weight: 600;
+    font-size: 14px;
+    letter-spacing: 0.28em;
     color: var(--fg);
 }
 
@@ -1303,5 +1318,20 @@ kbd {
         animation-duration: 0.001s !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0.001s !important;
+    }
+}
+
+@media (max-width: 480px) {
+    .clock {
+        display: none;
+    }
+
+    .brand__mark {
+        height: 32px;
+    }
+
+    .brand__name {
+        font-size: 11px;
+        letter-spacing: 0.16em;
     }
 }

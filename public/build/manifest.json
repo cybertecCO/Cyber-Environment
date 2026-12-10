@@ -1,7 +1,7 @@
 {
-  "_fonts-xrF2Uq5x.css": {
-    "file": "assets/fonts-xrF2Uq5x.css",
-    "src": "_fonts-xrF2Uq5x.css"
+  "_fonts-BmMx5NGU.css": {
+    "file": "assets/fonts-BmMx5NGU.css",
+    "src": "_fonts-BmMx5NGU.css"
   },
   "_jetbrains-mono-400-normal-6-qcROiO.woff": {
     "file": "assets/jetbrains-mono-400-normal-6-qcROiO.woff",
@@ -34,6 +34,38 @@
   "_jetbrains-mono-500-normal-ckzbgY84.woff": {
     "file": "assets/jetbrains-mono-500-normal-ckzbgY84.woff",
     "src": "_jetbrains-mono-500-normal-ckzbgY84.woff"
+  },
+  "_orbitron-400-normal-DBk4Dmer.woff": {
+    "file": "assets/orbitron-400-normal-DBk4Dmer.woff",
+    "src": "_orbitron-400-normal-DBk4Dmer.woff"
+  },
+  "_orbitron-400-normal-U6xZUhur.woff2": {
+    "file": "assets/orbitron-400-normal-U6xZUhur.woff2",
+    "src": "_orbitron-400-normal-U6xZUhur.woff2"
+  },
+  "_orbitron-500-normal-BCCupJ8c.woff": {
+    "file": "assets/orbitron-500-normal-BCCupJ8c.woff",
+    "src": "_orbitron-500-normal-BCCupJ8c.woff"
+  },
+  "_orbitron-500-normal-DQ2gt4P1.woff2": {
+    "file": "assets/orbitron-500-normal-DQ2gt4P1.woff2",
+    "src": "_orbitron-500-normal-DQ2gt4P1.woff2"
+  },
+  "_orbitron-600-normal-75H6acHo.woff": {
+    "file": "assets/orbitron-600-normal-75H6acHo.woff",
+    "src": "_orbitron-600-normal-75H6acHo.woff"
+  },
+  "_orbitron-600-normal-mazHmDYu.woff2": {
+    "file": "assets/orbitron-600-normal-mazHmDYu.woff2",
+    "src": "_orbitron-600-normal-mazHmDYu.woff2"
+  },
+  "_orbitron-700-normal-4jsRXGGJ.woff2": {
+    "file": "assets/orbitron-700-normal-4jsRXGGJ.woff2",
+    "src": "_orbitron-700-normal-4jsRXGGJ.woff2"
+  },
+  "_orbitron-700-normal-DmYOh-W9.woff": {
+    "file": "assets/orbitron-700-normal-DmYOh-W9.woff",
+    "src": "_orbitron-700-normal-DmYOh-W9.woff"
   },
   "_space-grotesk-300-normal-4ZO_JR7W.woff2": {
     "file": "assets/space-grotesk-300-normal-4ZO_JR7W.woff2",
@@ -100,7 +132,7 @@
     "src": "_space-grotesk-700-normal-RjhwGPKo.woff2"
   },
   "resources/css/portal.css": {
-    "file": "assets/portal-ChK5uC72.css",
+    "file": "assets/portal-C0iYwVhA.css",
     "name": "portal",
     "names": [
       "portal.css"

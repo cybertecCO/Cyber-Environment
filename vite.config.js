@@ -8,6 +8,11 @@ export default defineConfig({
             input: ['resources/css/portal.css', 'resources/js/portal.js'],
             refresh: true,
             fonts: [
+                // tipografía de marca: geométrica y cuadrada, como el logo de Cybertec
+                bunny('Orbitron', {
+                    variable: '--font-brand',
+                    weights: [400, 500, 600, 700],
+                }),
                 bunny('Space Grotesk', {
                     variable: '--font-display',
                     weights: [300, 400, 500, 700],

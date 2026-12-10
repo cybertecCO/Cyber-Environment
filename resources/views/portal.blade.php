@@ -6,7 +6,9 @@
     <meta name="theme-color" content="#050505">
     <meta name="description" content="{{ $portal['name'] }} · Portal interno de {{ $portal['company'] }}">
     <title>{{ $portal['name'] }} · {{ $portal['company'] }}</title>
-    <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+    <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="16x16 32x32 48x48">
+    <link rel="icon" href="{{ asset('favicon.png') }}" type="image/png" sizes="64x64">
+    <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
 
     @fonts
     @vite(['resources/css/portal.css', 'resources/js/portal.js'])
@@ -64,11 +66,7 @@
     {{-- Barra superior --}}
     <header class="topbar">
         <a href="{{ url('/') }}" class="brand" aria-label="{{ $portal['name'] }}">
-            <svg class="brand__mark" viewBox="0 0 40 40" aria-hidden="true">
-                <circle cx="20" cy="20" r="11" />
-                <ellipse cx="20" cy="20" rx="18" ry="6.5" transform="rotate(-18 20 20)" />
-                <circle cx="20" cy="20" r="2.4" class="brand__core" />
-            </svg>
+            <img class="brand__mark" src="{{ asset('images/cybertec-isotipo.png') }}" alt="" width="109" height="125">
             <span class="brand__text">
                 <span class="brand__name glitch" data-text="CYBER-ENVIRONMENT">CYBER-ENVIRONMENT</span>
                 <span class="brand__sub">{{ $portal['company'] }} · Portal interno</span>
@@ -163,6 +161,7 @@
     {{-- Secuencia de arranque --}}
     <div id="boot" class="boot" aria-hidden="true">
         <div class="boot__inner">
+            <img class="boot__mark" src="{{ asset('images/cybertec-isotipo.png') }}" alt="" width="109" height="125">
             <p class="boot__brand">CYBER-ENVIRONMENT</p>
             <div id="boot-lines" class="boot__lines"></div>
             <div class="boot__bar"><span id="boot-bar"></span></div>
