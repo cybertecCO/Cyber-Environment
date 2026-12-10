@@ -3,7 +3,7 @@
  * Algunas líneas se "escriben" en vivo con el color de acento.
  */
 
-const SNIPPETS = [
+export const SNIPPETS = [
     "Route::view('/', 'portal', ['portal' => config('portal')]);",
     "$apps = collect(config('portal.apps'));",
     'foreach ($apps as $node) { $env->link($node); }',

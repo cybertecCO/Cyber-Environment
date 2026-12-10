@@ -11,13 +11,16 @@ import {
     MeshBasicMaterial,
     PerspectiveCamera,
     Points,
+    Raycaster,
     Scene,
     ShaderMaterial,
+    Sphere,
     SphereGeometry,
     Mesh,
     Sprite,
     SpriteMaterial,
     Timer,
+    Vector2,
     Vector3,
     WebGLRenderer,
 } from 'three';
@@ -257,6 +260,10 @@ export class Planet {
         this.selectedId = null;
         this.hoveredId = null;
         this.lastInteraction = -10;
+        this.raycaster = new Raycaster();
+        this.placing = false;
+        this.onPlace = () => {};
+        this.ghost = null;
 
         this.accent = new Color(BASE_COLOR);
         this.accentTarget = new Color(BASE_COLOR);
@@ -413,52 +420,112 @@ export class Planet {
     }
 
     buildMarkers() {
-        const ring = ringTexture();
-        const glow = glowTexture();
-        const pulse = pulseTexture();
+        this.textures = { ring: ringTexture(), glow: glowTexture(), pulse: pulseTexture() };
+        this.markers = [];
+        this.apps.forEach((app) => this.addMarker(app));
+    }
 
-        this.markers = this.apps.map((app, index) => {
-            const color = new Color(app.color);
-            const group = new Group();
-            const base = latLonToVec3(app.lat, app.lon, 1.0);
-            const tip = latLonToVec3(app.lat, app.lon, 1.2);
+    /** Crea los objetos 3D de un nodo (línea, halo en la base, mira y onda). */
+    createMarkerObjects(lat, lon, hex) {
+        const color = new Color(hex);
+        const group = new Group();
+        const base = latLonToVec3(lat, lon, 1.0);
+        const tip = latLonToVec3(lat, lon, 1.2);
 
-            const line = new Line(
-                new BufferGeometry().setFromPoints([base, tip]),
-                new LineBasicMaterial({ color, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false }),
-            );
+        const line = new Line(
+            new BufferGeometry().setFromPoints([base, tip]),
+            new LineBasicMaterial({ color, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false }),
+        );
 
-            const spriteMat = (map, opacity) =>
-                new SpriteMaterial({ map, color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, depthTest: false });
+        const spriteMat = (map, opacity) =>
+            new SpriteMaterial({ map, color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, depthTest: false });
 
-            const halo = new Sprite(spriteMat(glow, 0.9));
-            halo.position.copy(base);
-            halo.scale.setScalar(0.16);
+        const halo = new Sprite(spriteMat(this.textures.glow, 0.9));
+        halo.position.copy(base);
+        halo.scale.setScalar(0.16);
 
-            const head = new Sprite(spriteMat(ring, 1));
-            head.position.copy(tip);
-            head.scale.setScalar(0.085);
+        const head = new Sprite(spriteMat(this.textures.ring, 1));
+        head.position.copy(tip);
+        head.scale.setScalar(0.085);
 
-            const wave = new Sprite(spriteMat(pulse, 0.8));
-            wave.position.copy(tip);
-            wave.scale.setScalar(0.085);
+        const wave = new Sprite(spriteMat(this.textures.pulse, 0.8));
+        wave.position.copy(tip);
+        wave.scale.setScalar(0.085);
 
-            group.add(line, halo, head, wave);
-            this.globe.add(group);
+        group.add(line, halo, head, wave);
+        this.globe.add(group);
 
-            return {
-                id: app.id,
-                app,
-                line,
-                halo,
-                head,
-                wave,
-                tip,
-                phase: index / this.apps.length,
-                emphasis: 0,
-                screen: { x: 0, y: 0, visible: 0 },
-            };
-        });
+        return { group, line, halo, head, wave, tip };
+    }
+
+    disposeMarkerObjects(objects) {
+        this.globe.remove(objects.group);
+        objects.line.geometry.dispose();
+        for (const obj of [objects.line, objects.halo, objects.head, objects.wave]) obj.material.dispose();
+    }
+
+    addMarker(app) {
+        const marker = {
+            id: app.id,
+            app,
+            ...this.createMarkerObjects(app.lat, app.lon, app.color),
+            phase: Math.random(),
+            emphasis: 0,
+            screen: { x: 0, y: 0, visible: 0 },
+        };
+        this.markers.push(marker);
+        return marker;
+    }
+
+    removeMarker(id) {
+        const index = this.markers.findIndex((m) => m.id === id);
+        if (index === -1) return;
+        this.disposeMarkerObjects(this.markers[index]);
+        this.markers.splice(index, 1);
+        if (this.selectedId === id) this.selectedId = null;
+        if (this.hoveredId === id) this.hoveredId = null;
+    }
+
+    /* ---------------------- ubicar un nodo nuevo (admin) ------------------ */
+
+    /** Activa/desactiva el modo en que un clic en el planeta devuelve lat/lon. */
+    setPlacing(active, onPlace = () => {}) {
+        this.placing = active;
+        this.onPlace = onPlace;
+        this.canvas.classList.toggle('is-placing', active);
+        if (!active) this.clearGhost();
+    }
+
+    /** Convierte un punto de la pantalla en lat/lon sobre la superficie (o null si no toca el planeta). */
+    latLonAt(clientX, clientY) {
+        const rect = this.canvas.getBoundingClientRect();
+        const ndc = new Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+        this.raycaster.setFromCamera(ndc, this.camera);
+        const hit = this.raycaster.ray.intersectSphere(new Sphere(new Vector3(), 1), new Vector3());
+        if (!hit) return null;
+
+        const local = hit.applyMatrix4(this.globe.matrixWorld.clone().invert()).normalize();
+        return {
+            lat: MathUtils.clamp(Math.asin(local.y) / DEG, -85, 85),
+            lon: Math.atan2(local.x, local.z) / DEG,
+        };
+    }
+
+    /** Nodo de vista previa mientras el admin elige la ubicación. */
+    setGhost(lat, lon, hex) {
+        this.clearGhost();
+        this.ghost = { ...this.createMarkerObjects(lat, lon, hex), phase: 0, screen: { x: 0, y: 0, visible: 0 } };
+    }
+
+    setGhostColor(hex) {
+        if (!this.ghost) return;
+        for (const obj of [this.ghost.line, this.ghost.halo, this.ghost.head, this.ghost.wave]) obj.material.color.set(hex);
+    }
+
+    clearGhost() {
+        if (!this.ghost) return;
+        this.disposeMarkerObjects(this.ghost);
+        this.ghost = null;
     }
 
     /* ----------------------------- interacción ---------------------------- */
@@ -482,6 +549,10 @@ export class Planet {
 
         el.addEventListener('pointermove', (e) => {
             if (!dragging) {
+                if (this.placing) {
+                    el.style.cursor = this.latLonAt(e.clientX, e.clientY) ? 'crosshair' : 'grab';
+                    return;
+                }
                 const hit = this.hitTest(e.clientX, e.clientY);
                 el.style.cursor = hit ? 'pointer' : 'grab';
                 this.setHovered(hit, true);
@@ -508,9 +579,13 @@ export class Planet {
             if (!dragging) return;
             dragging = false;
             el.classList.remove('is-dragging');
-            if (moved <= 4) {
-                this.onPick(this.hitTest(e.clientX, e.clientY));
+            if (moved > 4) return;
+            if (this.placing) {
+                const point = this.latLonAt(e.clientX, e.clientY);
+                if (point) this.onPlace(point);
+                return;
             }
+            this.onPick(this.hitTest(e.clientX, e.clientY));
         };
         el.addEventListener('pointerup', end);
         el.addEventListener('pointercancel', () => {
@@ -620,7 +695,7 @@ export class Planet {
             r.vy *= 0.93;
             r.vx *= 0.9;
             const idle = t - this.lastInteraction > 2.5;
-            if (idle && !this.reduceMotion && this.selectedId === null) {
+            if (idle && !this.reduceMotion && this.selectedId === null && !this.placing) {
                 r.ty += dt * 0.07;
                 r.tx += (0.32 - r.tx) * dt * 0.4;
             }
@@ -677,6 +752,20 @@ export class Planet {
             m.screen.x = (projected.x * 0.5 + 0.5) * this.width;
             m.screen.y = (-projected.y * 0.5 + 0.5) * this.height;
             m.screen.visible = visible;
+        }
+
+        if (this.ghost) {
+            const g = this.ghost;
+            world.copy(g.tip).applyMatrix4(this.globe.matrixWorld);
+            const visible = smoothstep(-0.05, 0.3, world.clone().normalize().z);
+            const blink = this.reduceMotion ? 1 : 0.55 + 0.45 * Math.sin(t * 8);
+            g.head.scale.setScalar(0.11);
+            g.head.material.opacity = visible * blink;
+            g.line.material.opacity = 0.3 + visible * 0.7;
+            g.halo.material.opacity = 0.4 + visible * 0.6;
+            const p = this.reduceMotion ? 0.5 : (t * 0.9) % 1;
+            g.wave.scale.setScalar(0.1 + p * 0.4);
+            g.wave.material.opacity = (1 - p) * visible;
         }
     }
 }

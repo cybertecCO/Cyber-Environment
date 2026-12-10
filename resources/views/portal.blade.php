@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#050505">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="description" content="{{ $portal['name'] }} · Portal interno de {{ $portal['company'] }}">
     <title>{{ $portal['name'] }} · {{ $portal['company'] }}</title>
     <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="16x16 32x32 48x48">
@@ -15,12 +16,18 @@
 
     <script>
         window.CYBER_ENV = {{ Js::from([
-            'apps' => $portal['apps'],
+            'apps' => $apps,
             'notifications' => $portal['notifications'],
+            'isAdmin' => $isAdmin,
+            'routes' => [
+                'login' => route('admin.login'),
+                'logout' => route('admin.logout'),
+                'apps' => route('admin.apps.store'),
+            ],
         ]) }};
     </script>
 </head>
-<body class="is-booting">
+<body class="is-booting{{ $isAdmin ? ' is-admin' : '' }}">
 
     {{-- Capas de fondo --}}
     <canvas id="code-layer" class="layer layer--code" aria-hidden="true"></canvas>
@@ -35,16 +42,8 @@
         <span class="crosshair__v"></span>
     </div>
 
-    {{-- Etiquetas de los nodos (las posiciona el JS sobre el planeta) --}}
-    <div id="labels" class="labels">
-        @foreach ($portal['apps'] as $app)
-            <button type="button" class="node-label" data-app="{{ $app['id'] }}" style="--node: {{ $app['color'] }}" tabindex="-1">
-                <span class="node-label__tick"></span>
-                <span class="node-label__code">{{ $app['code'] }}</span>
-                <span class="node-label__name">{{ $app['name'] }}</span>
-            </button>
-        @endforeach
-    </div>
+    {{-- Etiquetas de los nodos (las crea y posiciona el JS sobre el planeta) --}}
+    <div id="labels" class="labels"></div>
 
     {{-- Lente de enfoque (sigue al nodo seleccionado) --}}
     <div id="lens" class="lens" aria-hidden="true">
@@ -74,6 +73,16 @@
         </a>
 
         <div class="topbar__right">
+            {{-- Barra de administrador (visible solo con sesión de admin) --}}
+            <div class="admin-bar" id="admin-bar">
+                <span class="admin-tag" data-text="ADMIN">ADMIN</span>
+                <button type="button" id="admin-add" class="btn btn--primary btn--sm">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                    <span>Agregar sitio</span>
+                </button>
+                <button type="button" id="admin-logout" class="btn btn--ghost btn--sm">Salir</button>
+            </div>
+
             <div class="clock" aria-label="Hora local">
                 <span class="clock__label">BOG</span>
                 <time id="clock-time">--:--:--</time>
@@ -98,21 +107,9 @@
 
     {{-- Índice de aplicaciones --}}
     <nav class="index" aria-label="Aplicaciones">
-        <p class="index__title"><span>// Nodos</span><span>{{ str_pad(count($portal['apps']), 2, '0', STR_PAD_LEFT) }}</span></p>
-        <ol class="index__list">
-            @foreach ($portal['apps'] as $i => $app)
-                <li>
-                    <button type="button" class="index__item" data-app="{{ $app['id'] }}" aria-pressed="false" style="--node: {{ $app['color'] }}; --node-alt: {{ $app['color_alt'] }}">
-                        <span class="index__num">{{ str_pad($i + 1, 2, '0', STR_PAD_LEFT) }}</span>
-                        <span class="index__body">
-                            <span class="index__name">{{ $app['name'] }}</span>
-                            <span class="index__cat">{{ $app['category'] }}</span>
-                        </span>
-                        <span class="index__swatch" aria-hidden="true"></span>
-                    </button>
-                </li>
-            @endforeach
-        </ol>
+        <p class="index__title"><span>// Nodos</span><span id="index-count">{{ str_pad(count($apps), 2, '0', STR_PAD_LEFT) }}</span></p>
+        {{-- La lista la genera el JS a partir de window.CYBER_ENV.apps --}}
+        <ol id="index-list" class="index__list"></ol>
     </nav>
 
     {{-- Titular (estado inicial) --}}
@@ -141,6 +138,7 @@
                 <button type="button" id="detail-close" class="btn btn--ghost">Volver</button>
             </div>
             <p id="detail-host" class="detail__host"></p>
+            <button type="button" id="detail-delete" class="detail__delete" hidden>Eliminar nodo</button>
         </div>
     </section>
 
@@ -168,11 +166,126 @@
         </div>
     </div>
 
+    {{-- ============================ ADMIN ============================ --}}
+
+    {{-- Transición de líneas de código --}}
+    <canvas id="code-fade" class="code-fade" aria-hidden="true"></canvas>
+
+    {{-- Login de administrador (se desbloquea con la combinación secreta) --}}
+    <div id="admin-login" class="admin-login" role="dialog" aria-modal="true" aria-labelledby="admin-login-title" hidden>
+        <div class="admin-login__panel">
+            <p class="admin-login__kicker"><span class="dot"></span> acceso restringido // nivel root</p>
+            <h2 id="admin-login-title" class="admin-login__title">
+                <span class="admin-login__welcome">Bienvenido</span>
+                <span class="admin-glitch" data-text="ADMIN">ADMIN</span>
+            </h2>
+
+            <form id="admin-login-form" class="admin-form" novalidate>
+                <label class="field">
+                    <span class="field__label">Correo</span>
+                    <input type="email" name="email" autocomplete="username" required spellcheck="false">
+                </label>
+                <label class="field">
+                    <span class="field__label">Contraseña</span>
+                    <input type="password" name="password" autocomplete="current-password" required>
+                </label>
+                <p id="admin-login-error" class="admin-form__error" role="alert"></p>
+                <div class="admin-form__actions">
+                    <button type="submit" class="btn btn--primary">
+                        <span>Acceder</span>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                    </button>
+                    <button type="button" class="btn btn--ghost" data-admin-close>Cancelar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {{-- Panel para agregar sitios --}}
+    <aside id="admin-drawer" class="drawer" aria-labelledby="drawer-title" hidden>
+        <form id="site-form" class="admin-form drawer__form" novalidate>
+            <div class="drawer__head">
+                <p class="drawer__kicker">// nuevo nodo</p>
+                <h2 id="drawer-title" class="drawer__title">Agregar sitio web</h2>
+                <button type="button" class="drawer__close" data-drawer-close aria-label="Cerrar">×</button>
+            </div>
+
+            <div class="drawer__body">
+                <label class="field">
+                    <span class="field__label">Nombre *</span>
+                    <input type="text" name="name" maxlength="40" required placeholder="Ej. Intranet">
+                </label>
+                <label class="field">
+                    <span class="field__label">URL *</span>
+                    <input type="url" name="url" maxlength="255" required placeholder="https://..." spellcheck="false">
+                </label>
+                <div class="field-row">
+                    <label class="field">
+                        <span class="field__label">Categoría</span>
+                        <input type="text" name="category" maxlength="60" placeholder="Ej. Recursos humanos">
+                    </label>
+                    <label class="field field--code">
+                        <span class="field__label">Código</span>
+                        <input type="text" name="code" maxlength="4" placeholder="AUTO" spellcheck="false">
+                    </label>
+                </div>
+                <label class="field">
+                    <span class="field__label">Descripción</span>
+                    <textarea name="description" maxlength="240" rows="2" placeholder="¿Para qué sirve?"></textarea>
+                </label>
+
+                <div class="field-row">
+                    <label class="field field--color">
+                        <span class="field__label">Color principal</span>
+                        <span class="color-input"><input type="color" name="color" value="#00e5ff"><code>#00e5ff</code></span>
+                    </label>
+                    <label class="field field--color">
+                        <span class="field__label">Color secundario</span>
+                        <span class="color-input"><input type="color" name="color_alt" value="#0a0a0a"><code>#0a0a0a</code></span>
+                    </label>
+                </div>
+
+                <fieldset class="field">
+                    <legend class="field__label">Ubicación en el planeta</legend>
+                    <div class="segmented" role="radiogroup">
+                        <label><input type="radio" name="position_mode" value="random" checked><span>Aleatoria</span></label>
+                        <label><input type="radio" name="position_mode" value="pick"><span>Elegir en el planeta</span></label>
+                        <label><input type="radio" name="position_mode" value="coords"><span>Coordenadas</span></label>
+                    </div>
+                    <p class="field__hint" data-mode="random">Se ubicará en un punto libre, lejos de los demás nodos.</p>
+                    <p class="field__hint" data-mode="pick" hidden>Haz clic en el planeta para ubicar el nodo. Puedes girarlo arrastrando.</p>
+                    <div class="field-row" data-mode="pick coords" hidden>
+                        <label class="field">
+                            <span class="field__label">Latitud</span>
+                            <input type="number" name="lat" min="-85" max="85" step="0.01" placeholder="-85 a 85">
+                        </label>
+                        <label class="field">
+                            <span class="field__label">Longitud</span>
+                            <input type="number" name="lon" min="-180" max="180" step="0.01" placeholder="-180 a 180">
+                        </label>
+                    </div>
+                </fieldset>
+
+                <p id="site-form-error" class="admin-form__error" role="alert"></p>
+            </div>
+
+            <div class="drawer__foot">
+                <button type="submit" class="btn btn--primary">
+                    <span>Crear nodo</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                </button>
+                <button type="button" class="btn btn--ghost" data-drawer-close>Cancelar</button>
+            </div>
+        </form>
+    </aside>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
     <noscript>
         <div class="noscript">
             <p>Activa JavaScript para ver el entorno 3D. Accesos directos:</p>
             <ul>
-                @foreach ($portal['apps'] as $app)
+                @foreach ($apps as $app)
                     <li><a href="{{ $app['url'] }}" target="_blank" rel="noopener noreferrer">{{ $app['name'] }} — {{ $app['category'] }}</a></li>
                 @endforeach
             </ul>

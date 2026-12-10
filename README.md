@@ -19,6 +19,32 @@ Las notificaciones de la campana también se definen ahí (`notifications`). Las
 
 > Cambiar `config/portal.php` **no** requiere recompilar: es PHP.
 
+## Modo administrador
+
+El acceso de administrador está oculto:
+
+- **Teclado:** **Ctrl + ↑** (flecha arriba).
+- **Celular/tablet:** toca **5 veces seguidas** el escudo de Cybertec (arriba a la izquierda).
+
+Con sesión de admin aparece la barra **ADMIN · Agregar sitio · Salir**. Desde ahí puedes:
+
+- **Agregar sitios**, con ubicación *aleatoria* (en un punto libre, lejos de los demás), *eligiendo con clic en el planeta* o *escribiendo las coordenadas*.
+- **Eliminar sitios agregados**: selecciona el nodo y pulsa "Eliminar nodo" dos veces. Las apps base de `config/portal.php` no se pueden borrar desde el portal.
+
+Los sitios agregados se guardan en `storage/app/private/portal/apps.json`. Ese archivo no está en git, así que sobrevive a los despliegues.
+
+### Credenciales
+
+Se leen del `.env` y nunca van en el código. La contraseña se guarda como hash bcrypt:
+
+```
+PORTAL_ADMIN_EMAIL=correo@cybertec.com.co
+PORTAL_ADMIN_PASSWORD_HASH='$2y$12$...'      # entre comillas simples
+```
+
+Para cambiar la contraseña ejecuta `php artisan portal:admin-password`, pega la línea que imprime en el `.env` y luego ejecuta `php artisan optimize`.
+El login permite 5 intentos fallidos por minuto por IP.
+
 ## Desarrollo local
 
 ```bash

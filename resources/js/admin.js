@@ -1,0 +1,417 @@
+import { CodeStorm } from './code-fade.js';
+
+/**
+ * Combinación secreta: Ctrl + ↑
+ * (Ctrl + flecha arriba no hace nada en el navegador fuera de un campo de texto.)
+ * En pantallas táctiles: tocar 5 veces seguidas el isotipo de Cybertec.
+ */
+const TAPS_NEEDED = 5;
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+/**
+ * @param {{
+ *   isAdmin: boolean,
+ *   routes: { login: string, logout: string, apps: string },
+ *   planet: import('./planet.js').Planet | null,
+ *   reduceMotion: boolean,
+ *   portal: { addApp: Function, removeApp: Function, select: Function, deselect: Function, selected: Function, refresh: Function },
+ * }} ctx
+ */
+export function initAdmin({ isAdmin, routes, planet, reduceMotion, portal }) {
+    const body = document.body;
+    const storm = new CodeStorm($('#code-fade'), { reduceMotion });
+    const login = $('#admin-login');
+    const loginForm = $('#admin-login-form');
+    const loginError = $('#admin-login-error');
+    const drawer = $('#admin-drawer');
+    const siteForm = $('#site-form');
+    const siteError = $('#site-form-error');
+    const deleteBtn = $('#detail-delete');
+    const toastEl = $('#toast');
+
+    let admin = isAdmin;
+    let busy = false;
+    let csrf = $('meta[name="csrf-token"]')?.content ?? '';
+
+    /* ------------------------------------------------------------ util */
+
+    let toastTimer;
+    const toast = (message) => {
+        toastEl.textContent = message;
+        toastEl.hidden = false;
+        toastEl.classList.remove('is-visible');
+        void toastEl.offsetWidth;
+        toastEl.classList.add('is-visible');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            toastEl.classList.remove('is-visible');
+            setTimeout(() => (toastEl.hidden = true), 300);
+        }, 3200);
+    };
+
+    async function request(url, { method = 'POST', data } = {}) {
+        const response = await fetch(url, {
+            method,
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrf,
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: data ? JSON.stringify(data) : undefined,
+        });
+
+        let json = {};
+        try {
+            json = await response.json();
+        } catch {
+            /* respuesta sin JSON */
+        }
+
+        if (response.status === 419) {
+            json.message = 'La sesión expiró. Recarga la página e inténtalo de nuevo.';
+        }
+        if (!response.ok && !json.message) {
+            json.message = 'Algo salió mal. Inténtalo de nuevo.';
+        }
+
+        return { ok: response.ok, status: response.status, json };
+    }
+
+    const firstErrors = (json) =>
+        json.errors ? Object.values(json.errors).map((list) => list[0]).join(' ') : json.message;
+
+    const setAdmin = (value) => {
+        admin = value;
+        body.classList.toggle('is-admin', value);
+        portal.refresh();
+    };
+
+    /* ----------------------------------------------- combinación secreta */
+
+    document.addEventListener(
+        'keydown',
+        (e) => {
+            if (e.key !== 'ArrowUp' || !e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat) return;
+            if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+
+            e.preventDefault();
+            unlock();
+        },
+        true,
+    );
+
+    // táctil: 5 toques rápidos sobre el isotipo
+    let taps = [];
+    $('.brand')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        const now = Date.now();
+        taps = [...taps.filter((t) => now - t < 2200), now];
+        if (taps.length >= TAPS_NEEDED) {
+            taps = [];
+            unlock();
+        } else if (taps.length === 1) {
+            portal.deselect();
+        }
+    });
+
+    function unlock() {
+        if (busy) return;
+        if (admin) {
+            openDrawer();
+            return;
+        }
+        if (!login.hidden) return;
+
+        busy = true;
+        portal.deselect();
+        // la lluvia cubre la pantalla y se queda cayendo detrás del login
+        storm.cover({ onCovered: showLogin }).then(() => {
+            busy = false;
+            setTimeout(() => loginForm.elements.email.focus(), reduceMotion ? 0 : 450);
+        });
+    }
+
+    /* ------------------------------------------------------------ login */
+
+    const wait = (ms) => new Promise((r) => setTimeout(r, reduceMotion ? 0 : ms));
+
+    function showLogin() {
+        loginError.textContent = '';
+        loginForm.reset();
+        login.classList.remove('is-granted', 'is-leaving');
+        login.hidden = false;
+        body.classList.add('admin-login-open');
+    }
+
+    /** Desvanece el panel del login (la lluvia sigue detrás). */
+    async function fadeOutPanel() {
+        login.classList.add('is-leaving');
+        await wait(320);
+        login.hidden = true;
+        login.classList.remove('is-leaving', 'is-granted');
+        body.classList.remove('admin-login-open');
+    }
+
+    /** Cancelar: el panel se va y la lluvia drena revelando el portal. */
+    async function hideLogin() {
+        if (login.hidden || busy) return;
+        busy = true;
+        await fadeOutPanel();
+        await storm.drain();
+        busy = false;
+    }
+
+    loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (busy) return;
+
+        const email = loginForm.elements.email.value.trim();
+        const password = loginForm.elements.password.value;
+        if (!email || !password) {
+            fail('Escribe tu correo y tu contraseña.');
+            return;
+        }
+
+        busy = true;
+        const submit = loginForm.querySelector('[type="submit"]');
+        submit.disabled = true;
+        submit.querySelector('span').textContent = 'Verificando…';
+
+        const { ok, json } = await request(routes.login, { data: { email, password } });
+
+        submit.disabled = false;
+        submit.querySelector('span').textContent = 'Acceder';
+
+        if (!ok) {
+            busy = false;
+            loginForm.elements.password.value = '';
+            fail(firstErrors(json));
+            return;
+        }
+
+        // la sesión se regeneró: el token CSRF del meta sigue siendo válido
+        // (Laravel lo conserva al regenerar el id), pero lo refrescamos al salir.
+        login.classList.add('is-granted');
+        loginError.textContent = '';
+        await wait(750);
+
+        // el panel se va, el portal pasa a modo admin bajo la lluvia y esta drena
+        await fadeOutPanel();
+        setAdmin(true);
+        await storm.drain();
+        busy = false;
+        toast('Modo administrador activado');
+    });
+
+    function fail(message) {
+        loginError.textContent = message;
+        const panel = login.querySelector('.admin-login__panel');
+        panel.classList.remove('is-shaking');
+        void panel.offsetWidth;
+        panel.classList.add('is-shaking');
+    }
+
+    $$('[data-admin-close]').forEach((btn) => btn.addEventListener('click', hideLogin));
+    login.addEventListener('click', (e) => {
+        if (e.target === login) hideLogin();
+    });
+
+    /* ------------------------------------------------------ barra admin */
+
+    $('#admin-add').addEventListener('click', openDrawer);
+
+    $('#admin-logout').addEventListener('click', async () => {
+        const { ok, json } = await request(routes.logout);
+        if (json.token) {
+            csrf = json.token;
+            $('meta[name="csrf-token"]')?.setAttribute('content', csrf);
+        }
+        if (ok) {
+            closeDrawer();
+            setAdmin(false);
+            toast('Sesión de administrador cerrada');
+        }
+    });
+
+    /* -------------------------------------------------- agregar sitio */
+
+    const mode = () => siteForm.elements.position_mode.value;
+
+    function openDrawer() {
+        portal.deselect();
+        drawer.hidden = false;
+        body.classList.add('drawer-open');
+        siteError.textContent = '';
+        applyMode();
+        setTimeout(() => siteForm.elements.name.focus(), 50);
+    }
+
+    function closeDrawer() {
+        if (drawer.hidden) return;
+        drawer.hidden = true;
+        body.classList.remove('drawer-open', 'is-placing');
+        planet?.setPlacing(false);
+        planet?.release();
+    }
+
+    function applyMode() {
+        const current = mode();
+        $$('[data-mode]', siteForm).forEach((el) => {
+            el.hidden = !el.dataset.mode.split(' ').includes(current);
+        });
+
+        const placing = current === 'pick';
+        body.classList.toggle('is-placing', placing);
+        planet?.setPlacing(placing, onPlace);
+        if (current === 'random') planet?.clearGhost();
+        if (current !== 'random') previewFromInputs();
+    }
+
+    function onPlace({ lat, lon }) {
+        siteForm.elements.lat.value = lat.toFixed(2);
+        siteForm.elements.lon.value = lon.toFixed(2);
+        planet?.setGhost(lat, lon, siteForm.elements.color.value);
+    }
+
+    function previewFromInputs() {
+        const lat = parseFloat(siteForm.elements.lat.value);
+        const lon = parseFloat(siteForm.elements.lon.value);
+        if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 85 && Math.abs(lon) <= 180) {
+            planet?.setGhost(lat, lon, siteForm.elements.color.value);
+            if (mode() === 'coords') planet?.focus({ lat, lon });
+        } else {
+            planet?.clearGhost();
+        }
+    }
+
+    siteForm.addEventListener('change', (e) => {
+        if (e.target.name === 'position_mode') applyMode();
+    });
+
+    ['lat', 'lon'].forEach((name) => siteForm.elements[name].addEventListener('input', previewFromInputs));
+
+    ['color', 'color_alt'].forEach((name) => {
+        const input = siteForm.elements[name];
+        input.addEventListener('input', () => {
+            input.nextElementSibling.textContent = input.value;
+            if (name === 'color') planet?.setGhostColor(input.value);
+        });
+    });
+
+    siteForm.elements.code.addEventListener('input', (e) => {
+        e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    });
+
+    $$('[data-drawer-close]').forEach((btn) => btn.addEventListener('click', closeDrawer));
+
+    siteForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (busy) return;
+        siteError.textContent = '';
+
+        const f = siteForm.elements;
+        const current = mode();
+        const lat = f.lat.value === '' ? null : Number(f.lat.value);
+        const lon = f.lon.value === '' ? null : Number(f.lon.value);
+
+        if (current === 'pick' && (lat === null || lon === null)) {
+            siteError.textContent = 'Haz clic en el planeta para elegir dónde va el nodo.';
+            return;
+        }
+
+        busy = true;
+        const submit = siteForm.querySelector('[type="submit"]');
+        submit.disabled = true;
+
+        const { ok, json } = await request(routes.apps, {
+            data: {
+                name: f.name.value.trim(),
+                url: f.url.value.trim(),
+                category: f.category.value.trim() || null,
+                description: f.description.value.trim() || null,
+                code: f.code.value.trim() || null,
+                color: f.color.value,
+                color_alt: f.color_alt.value,
+                position: current === 'random' ? 'random' : 'manual',
+                lat: current === 'random' ? null : lat,
+                lon: current === 'random' ? null : lon,
+            },
+        });
+
+        submit.disabled = false;
+        busy = false;
+
+        if (!ok) {
+            siteError.textContent = firstErrors(json);
+            return;
+        }
+
+        closeDrawer();
+        planet?.clearGhost();
+        siteForm.reset();
+        siteForm.querySelectorAll('.color-input code').forEach((code, i) => (code.textContent = i === 0 ? '#00e5ff' : '#0a0a0a'));
+
+        portal.addApp(json.app);
+        portal.select(json.app.id);
+        toast(`Nodo "${json.app.name}" creado`);
+    });
+
+    /* --------------------------------------------------- eliminar nodo */
+
+    let confirmTimer;
+    deleteBtn.addEventListener('click', async () => {
+        const app = portal.selected();
+        if (!app?.custom) return;
+
+        if (!deleteBtn.classList.contains('is-confirm')) {
+            deleteBtn.classList.add('is-confirm');
+            deleteBtn.textContent = `¿Eliminar "${app.name}"? Pulsa de nuevo`;
+            clearTimeout(confirmTimer);
+            confirmTimer = setTimeout(resetDelete, 3500);
+            return;
+        }
+
+        resetDelete();
+        const { ok, json } = await request(`${routes.apps}/${encodeURIComponent(app.id)}`, { method: 'DELETE' });
+        if (!ok) {
+            toast(json.message);
+            return;
+        }
+        portal.deselect();
+        portal.removeApp(app.id);
+        toast(`Nodo "${app.name}" eliminado`);
+    });
+
+    function resetDelete() {
+        clearTimeout(confirmTimer);
+        deleteBtn.classList.remove('is-confirm');
+        deleteBtn.textContent = 'Eliminar nodo';
+    }
+
+    /* ----------------------------------------------------------- Escape */
+
+    document.addEventListener(
+        'keydown',
+        (e) => {
+            if (e.key !== 'Escape') return;
+            if (!login.hidden && !busy) {
+                e.stopPropagation();
+                hideLogin();
+            } else if (!drawer.hidden) {
+                e.stopPropagation();
+                closeDrawer();
+            }
+        },
+        true,
+    );
+
+    return {
+        isAdmin: () => admin,
+        isBusy: () => storm.active || !login.hidden || !drawer.hidden,
+        resetDelete,
+    };
+}

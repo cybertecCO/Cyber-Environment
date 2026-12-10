@@ -1,7 +1,8 @@
 import { Planet } from './planet.js';
 import { CodeRain } from './code-rain.js';
+import { initAdmin } from './admin.js';
 
-const { apps = [], notifications = [] } = window.CYBER_ENV ?? {};
+const { apps = [], notifications = [], isAdmin = false, routes = {} } = window.CYBER_ENV ?? {};
 
 const DEFAULT_ACCENT = '#d6d6d6';
 const DEFAULT_ACCENT_ALT = '#7a7a7a';
@@ -17,8 +18,11 @@ const body = document.body;
 const els = {
     stage: $('#stage'),
     canvas: $('#planet'),
-    labels: new Map($$('.node-label').map((el) => [el.dataset.app, el])),
-    items: $$('.index__item'),
+    labelsRoot: $('#labels'),
+    indexList: $('#index-list'),
+    indexCount: $('#index-count'),
+    labels: new Map(),
+    items: [],
     lens: $('#lens'),
     lensText: $('#lens-text'),
     detail: $('#detail'),
@@ -29,6 +33,7 @@ const els = {
     detailOpen: $('#detail-open'),
     detailClose: $('#detail-close'),
     detailHost: $('#detail-host'),
+    detailDelete: $('#detail-delete'),
     terminal: $('#terminal-lines'),
     hudLat: $('#hud-lat'),
     hudLon: $('#hud-lon'),
@@ -36,8 +41,93 @@ const els = {
 };
 
 let selected = null;
-
 let planet = null;
+let admin = null;
+
+/* ------------------------------------------------------------------ */
+/* Índice y etiquetas (se generan desde los datos)                     */
+/* ------------------------------------------------------------------ */
+
+const pad = (n) => String(n).padStart(2, '0');
+
+function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+}
+
+function renderApps() {
+    els.indexList.replaceChildren();
+    els.labelsRoot.replaceChildren();
+    els.labels.clear();
+    els.items = [];
+
+    apps.forEach((app, i) => {
+        // índice lateral
+        const item = el('button', 'index__item');
+        item.type = 'button';
+        item.dataset.app = app.id;
+        item.setAttribute('aria-pressed', String(selected?.id === app.id));
+        item.style.setProperty('--node', app.color);
+        item.style.setProperty('--node-alt', app.color_alt);
+        const bodyEl = el('span', 'index__body');
+        bodyEl.append(el('span', 'index__name', app.name), el('span', 'index__cat', app.category));
+        const swatch = el('span', 'index__swatch');
+        swatch.setAttribute('aria-hidden', 'true');
+        item.append(el('span', 'index__num', pad(i + 1)), bodyEl, swatch);
+        if (app.custom) item.classList.add('is-custom');
+
+        item.addEventListener('click', () => (selected?.id === app.id ? deselect() : select(app.id)));
+        item.addEventListener('mouseenter', () => setHover(app.id));
+        item.addEventListener('mouseleave', () => setHover(null));
+        item.addEventListener('focus', () => setHover(app.id));
+        item.addEventListener('blur', () => setHover(null));
+
+        const li = el('li');
+        li.append(item);
+        els.indexList.append(li);
+        els.items.push(item);
+
+        // etiqueta sobre el planeta
+        const label = el('button', 'node-label');
+        label.type = 'button';
+        label.tabIndex = -1;
+        label.dataset.app = app.id;
+        label.style.setProperty('--node', app.color);
+        label.append(el('span', 'node-label__tick'), el('span', 'node-label__code', app.code), el('span', 'node-label__name', app.name));
+        if (selected?.id === app.id) label.classList.add('is-active');
+
+        label.addEventListener('click', () => select(app.id));
+        label.addEventListener('mouseenter', () => setHover(app.id));
+        label.addEventListener('mouseleave', () => setHover(null));
+
+        els.labelsRoot.append(label);
+        els.labels.set(app.id, label);
+    });
+
+    els.indexCount.textContent = pad(apps.length);
+}
+
+function addApp(app) {
+    apps.push(app);
+    planet?.addMarker(app);
+    renderApps();
+}
+
+function removeApp(id) {
+    const index = apps.findIndex((a) => a.id === id);
+    if (index === -1) return;
+    if (selected?.id === id) deselect();
+    apps.splice(index, 1);
+    planet?.removeMarker(id);
+    renderApps();
+}
+
+function refreshAdminUI() {
+    els.detailDelete.hidden = !(admin?.isAdmin() && selected?.custom);
+    admin?.resetDelete();
+}
 
 /* ------------------------------------------------------------------ */
 /* Tema                                                                */
@@ -128,13 +218,14 @@ function select(id, { updateHash = true } = {}) {
     els.detailOpen.querySelector('span').textContent = `Abrir ${app.name}`;
     els.detailHost.textContent = new URL(app.url).host;
     els.detail.hidden = false;
+    refreshAdminUI();
     // reinicia la animación de entrada
     els.detail.classList.remove('is-entering');
     void els.detail.offsetWidth;
     els.detail.classList.add('is-entering');
 
-    els.lensText.textContent = `node ${String(index + 1).padStart(2, '0')} · ${app.code.toLowerCase()} · pass 2/2 · ${app.category.toLowerCase()} · `;
-    els.hudNode.textContent = `${String(index + 1).padStart(2, '0')} · ${app.code}`;
+    els.lensText.textContent = `node ${pad(index + 1)} · ${app.code.toLowerCase()} · pass 2/2 · ${app.category.toLowerCase()} · `;
+    els.hudNode.textContent = `${pad(index + 1)} · ${app.code}`;
 
     planet?.setSelected(app.id);
     planet?.focus(app);
@@ -161,6 +252,7 @@ function deselect() {
     els.labels.forEach((el) => el.classList.remove('is-active'));
     els.detail.hidden = true;
     els.hudNode.textContent = '--';
+    refreshAdminUI();
 
     planet?.setSelected(null);
     planet?.release();
@@ -385,27 +477,31 @@ try {
     body.classList.add('no-webgl');
 }
 
-els.items.forEach((el) => {
-    el.addEventListener('click', () => (selected?.id === el.dataset.app ? deselect() : select(el.dataset.app)));
-    el.addEventListener('mouseenter', () => setHover(el.dataset.app));
-    el.addEventListener('mouseleave', () => setHover(null));
-    el.addEventListener('focus', () => setHover(el.dataset.app));
-    el.addEventListener('blur', () => setHover(null));
-});
-
-els.labels.forEach((el, id) => {
-    el.addEventListener('click', () => select(id));
-    el.addEventListener('mouseenter', () => setHover(id));
-    el.addEventListener('mouseleave', () => setHover(null));
-});
+renderApps();
 
 els.detailClose.addEventListener('click', deselect);
 
 const notify = initNotifications();
 
+admin = initAdmin({
+    isAdmin,
+    routes,
+    planet,
+    reduceMotion,
+    portal: {
+        addApp,
+        removeApp,
+        select,
+        deselect,
+        selected: () => selected,
+        refresh: refreshAdminUI,
+    },
+});
+
 document.addEventListener('keydown', (e) => {
     if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (admin.isBusy()) return;
 
     if (e.key === 'Escape') {
         if (notify.isOpen()) notify.close();

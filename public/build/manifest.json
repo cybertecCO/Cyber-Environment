@@ -132,7 +132,7 @@
     "src": "_space-grotesk-700-normal-RjhwGPKo.woff2"
   },
   "resources/css/portal.css": {
-    "file": "assets/portal-C0iYwVhA.css",
+    "file": "assets/portal-DakCqWg-.css",
     "name": "portal",
     "names": [
       "portal.css"
@@ -141,7 +141,7 @@
     "isEntry": true
   },
   "resources/js/portal.js": {
-    "file": "assets/portal-ndbaXOvE.js",
+    "file": "assets/portal-BwyPvfZc.js",
     "name": "portal",
     "src": "resources/js/portal.js",
     "isEntry": true

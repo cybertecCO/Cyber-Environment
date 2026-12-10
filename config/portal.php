@@ -24,6 +24,23 @@ return [
 
     'subheadline' => 'Gira el planeta o elige un nodo para entrar a cada aplicación.',
 
+    /*
+    |--------------------------------------------------------------------------
+    | Administrador
+    |--------------------------------------------------------------------------
+    |
+    | Las credenciales NO van en el código: se leen del .env.
+    | La contraseña se guarda como hash bcrypt. Para generar uno nuevo:
+    |
+    |   php artisan portal:admin-password
+    |
+    */
+
+    'admin' => [
+        'email' => env('PORTAL_ADMIN_EMAIL'),
+        'password_hash' => env('PORTAL_ADMIN_PASSWORD_HASH'),
+    ],
+
     'apps' => [
         [
             'id' => 'keyscentral',
