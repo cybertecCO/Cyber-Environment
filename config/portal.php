@@ -1,0 +1,130 @@
+<?php
+
+/*
+|--------------------------------------------------------------------------
+| Cyber-Environment
+|--------------------------------------------------------------------------
+|
+| Todo el contenido del portal sale de este archivo. Para agregar o editar
+| una aplicación basta con tocar el arreglo "apps":
+|
+|   - color / color_alt : colores que toma el portal al seleccionar la app.
+|   - lat / lon         : ubicación del nodo en el planeta (grados).
+|   - code              : etiqueta corta que se ve en el planeta.
+|
+*/
+
+return [
+
+    'name' => 'Cyber-Environment',
+
+    'company' => 'Cybertec',
+
+    'headline' => 'Todo Cybertec, en un solo entorno.',
+
+    'subheadline' => 'Gira el planeta o elige un nodo para entrar a cada aplicación.',
+
+    'apps' => [
+        [
+            'id' => 'keyscentral',
+            'code' => 'KEYS',
+            'name' => 'KeysCentral',
+            'category' => 'Gestor de contraseñas',
+            'description' => 'Bóveda central de credenciales del equipo. Guarda, comparte y controla el acceso a las contraseñas de forma segura.',
+            'url' => 'https://keyscentral.cybertecit.com/',
+            'color' => '#ffffff',
+            'color_alt' => '#0a0a0a',
+            'lat' => 34,
+            'lon' => -28,
+        ],
+        [
+            'id' => 'nexo',
+            'code' => 'NEXO',
+            'name' => 'Nexo',
+            'category' => 'Cotizaciones',
+            'description' => 'Crea, gestiona y da seguimiento a las cotizaciones para clientes en un solo lugar.',
+            'url' => 'http://nexo.cybertecit.com/',
+            'color' => '#19e3c1',
+            'color_alt' => '#0b7fa6',
+            'lat' => -22,
+            'lon' => 32,
+        ],
+        [
+            'id' => 'axis',
+            'code' => 'AXIS',
+            'name' => 'Axis',
+            'category' => 'Calendario y organización',
+            'description' => 'Calendario, agenda y planificación de actividades para mantener al equipo organizado.',
+            'url' => 'https://axis.cyberteconline.com/',
+            'color' => '#ff2340',
+            'color_alt' => '#0a0a0a',
+            'lat' => 40,
+            'lon' => 92,
+        ],
+        [
+            'id' => 'helpdesk',
+            'code' => 'HELP',
+            'name' => 'Helpdesk',
+            'category' => 'Tickets de ayuda y soporte',
+            'description' => 'Registra, asigna y da seguimiento a las solicitudes de soporte técnico.',
+            'url' => 'https://helpdesk.cybertecit.com/',
+            'color' => '#ffd60a',
+            'color_alt' => '#ffffff',
+            'lat' => -30,
+            'lon' => 148,
+        ],
+        [
+            'id' => 'nextcloud',
+            'code' => 'NXCD',
+            'name' => 'Nextcloud',
+            'category' => 'Trabajo colaborativo y archivos',
+            'description' => 'Espacio colaborativo para compartir archivos, documentos y carpetas con el equipo.',
+            'url' => 'https://nextcloud.net.co/',
+            'color' => '#1f6bff',
+            'color_alt' => '#00c2ff',
+            'lat' => 22,
+            'lon' => -148,
+        ],
+        [
+            'id' => 'minextcloud',
+            'code' => 'MINX',
+            'name' => 'MiNextcloud',
+            'category' => 'Trabajo colaborativo y archivos',
+            'description' => 'Segundo entorno colaborativo para compartir archivos y trabajar en equipo.',
+            'url' => 'https://minextcloud.com/',
+            'color' => '#2f8cff',
+            'color_alt' => '#7a5cff',
+            'lat' => -38,
+            'lon' => -88,
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Notificaciones
+    |--------------------------------------------------------------------------
+    |
+    | Avisos que aparecen en la campana. Son de EJEMPLO: reemplázalos por los
+    | reales (o conéctalos a una base de datos / API más adelante).
+    | "app" debe coincidir con el id de una aplicación (o null).
+    |
+    */
+
+    'notifications' => [
+        [
+            'id' => 'bienvenida',
+            'app' => null,
+            'title' => 'Bienvenido a Cyber-Environment',
+            'body' => 'Todas las aplicaciones de Cybertec ahora están a un clic desde este portal.',
+            'date' => '2026-12-10',
+        ],
+        [
+            'id' => 'ejemplo-helpdesk',
+            'app' => 'helpdesk',
+            'title' => 'Aviso de ejemplo',
+            'body' => '¿Necesitas soporte? Abre un ticket desde Helpdesk.',
+            'date' => '2026-12-10',
+        ],
+    ],
+
+];
