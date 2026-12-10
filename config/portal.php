@@ -26,6 +26,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Protector de pantalla
+    |--------------------------------------------------------------------------
+    |
+    | Minutos sin mover el mouse ni tocar una tecla para que el portal quede
+    | solo con el planeta girando y el logo. 0 = desactivado.
+    |
+    */
+
+    'screensaver_minutes' => (float) env('PORTAL_SCREENSAVER_MINUTES', 3),
+
+    /*
+    |--------------------------------------------------------------------------
     | Administrador
     |--------------------------------------------------------------------------
     |

@@ -2,7 +2,7 @@ import { Planet } from './planet.js';
 import { CodeRain } from './code-rain.js';
 import { initAdmin } from './admin.js';
 
-const { apps = [], isAdmin = false, routes = {} } = window.CYBER_ENV ?? {};
+const { apps = [], isAdmin = false, routes = {}, screensaverMinutes = 3 } = window.CYBER_ENV ?? {};
 
 const DEFAULT_ACCENT = '#d6d6d6';
 const DEFAULT_ACCENT_ALT = '#7a7a7a';
@@ -43,6 +43,7 @@ const els = {
 let selected = null;
 let planet = null;
 let admin = null;
+let screensaverOn = false;
 
 /* ------------------------------------------------------------------ */
 /* Índice y etiquetas (se generan desde los datos)                     */
@@ -298,6 +299,8 @@ function setText(el, value) {
 }
 
 function onFrame(markers, view) {
+    // con el protector activo las etiquetas y el HUD están ocultos: no se tocan
+    if (screensaverOn) return;
     for (const m of markers) {
         const el = els.labels.get(m.id);
         if (!el) continue;
@@ -316,6 +319,84 @@ function onFrame(markers, view) {
 
     setText(els.hudLat, `${Math.abs(view.lat).toFixed(1).padStart(4, '0')}° ${view.lat >= 0 ? 'N' : 'S'}`);
     setText(els.hudLon, `${Math.abs(view.lon).toFixed(1).padStart(5, '0')}° ${view.lon >= 0 ? 'E' : 'O'}`);
+}
+
+/* ------------------------------------------------------------------ */
+/* Protector de pantalla                                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Tras unos minutos sin actividad el portal queda solo con el planeta girando,
+ * el logo encima y el código del fondo. Cualquier tecla, clic, toque o movimiento real del mouse
+ * lo quita; esa primera acción solo "despierta" y no hace nada más.
+ *
+ * Para probarlo rápido: /?protector=5 (segundos).
+ */
+function initScreensaver() {
+    const override = Number(new URLSearchParams(location.search).get('protector'));
+    const delay = override > 0 ? override * 1000 : screensaverMinutes * 60 * 1000;
+    if (!delay) return;
+
+    let timer = 0;
+    let lastArm = 0;
+    let wakeFrom = null; // posición del mouse al activarse el protector
+
+    const arm = () => {
+        clearTimeout(timer);
+        timer = setTimeout(enter, delay);
+    };
+
+    function enter() {
+        // no interrumpe el login de admin, el panel de agregar sitio, etc.
+        if (admin?.isBusy() || body.classList.contains('is-booting')) {
+            arm();
+            return;
+        }
+        deselect();
+        screensaverOn = true;
+        wakeFrom = null;
+        body.classList.add('is-screensaver');
+        planet?.setScreensaver(true);
+    }
+
+    function exit() {
+        screensaverOn = false;
+        body.classList.remove('is-screensaver');
+        planet?.setScreensaver(false);
+        arm();
+    }
+
+    // la acción que despierta no debe llegar al portal (ni abrir el login, ni
+    // seleccionar un nodo, ni girar el planeta)
+    const swallow = (e) => {
+        if (!screensaverOn) return arm();
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        exit();
+    };
+
+    window.addEventListener('keydown', swallow, true);
+    window.addEventListener('pointerdown', swallow, true);
+    window.addEventListener('wheel', (e) => (screensaverOn ? exit() : arm()), { capture: true, passive: true });
+    window.addEventListener(
+        'pointermove',
+        (e) => {
+            if (!screensaverOn) {
+                // basta con rearmar el temporizador un par de veces por segundo
+                if (e.timeStamp - lastArm > 500) {
+                    lastArm = e.timeStamp;
+                    arm();
+                }
+                return;
+            }
+            // ignora el "temblor" de algunos mouse: hace falta moverlo de verdad
+            if (!wakeFrom) wakeFrom = { x: e.clientX, y: e.clientY };
+            if (Math.hypot(e.clientX - wakeFrom.x, e.clientY - wakeFrom.y) > 12) exit();
+        },
+        { capture: true, passive: true },
+    );
+
+    arm();
 }
 
 /* ------------------------------------------------------------------ */
@@ -443,6 +524,7 @@ document.addEventListener('keydown', (e) => {
 
 initClock();
 boot();
+initScreensaver();
 
 // enlace directo: /#axis abre el portal con Axis seleccionado
 const initial = location.hash.slice(1);

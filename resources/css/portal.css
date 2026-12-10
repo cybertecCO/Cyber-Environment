@@ -1861,3 +1861,150 @@ kbd {
 body.is-covered > :not(#code-fade):not(#admin-login) {
     visibility: hidden;
 }
+
+/* --------------------------------------------------------------------------
+   Índice legible: un velo oscuro detrás de la lista tapa el código del fondo.
+   Es un degradado fijo (sin blur), así que no cuesta nada por cuadro.
+   -------------------------------------------------------------------------- */
+
+@media (min-width: 821px) {
+    .index::before {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        top: -34px;
+        bottom: -34px;
+        left: calc(-1 * var(--pad));
+        right: -90px;
+        pointer-events: none;
+        background: linear-gradient(90deg, rgb(4 4 4 / 0.94) 0%, rgb(4 4 4 / 0.9) 62%, rgb(4 4 4 / 0) 100%);
+        -webkit-mask-image: linear-gradient(180deg, transparent, #000 13%, #000 87%, transparent);
+        mask-image: linear-gradient(180deg, transparent, #000 13%, #000 87%, transparent);
+    }
+}
+
+/* --------------------------------------------------------------------------
+   Protector de pantalla: solo el planeta girando y el logo encima.
+   Todo se hace con opacidad (lo más barato de animar) y lo oculto queda en
+   visibility: hidden para que el navegador deje de pintarlo.
+   -------------------------------------------------------------------------- */
+
+.labels {
+    transition: opacity 0.8s var(--ease);
+}
+
+.is-screensaver :is(.topbar, .index, .hero, .hud, .labels, .crosshair, .lens, .detail, .toast) {
+    opacity: 0 !important;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.9s var(--ease), visibility 0s linear 0.9s !important;
+}
+
+.screensaver {
+    position: fixed;
+    inset: 0;
+    z-index: 25;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.5s var(--ease), visibility 0s linear 0.5s;
+}
+
+.is-screensaver .screensaver {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 1.8s var(--ease) 0.6s, visibility 0s;
+}
+
+/* encima del planeta: en el protector el planeta baja (centro ≈ 59 % del alto) */
+.screensaver__brand {
+    position: absolute;
+    left: 50%;
+    top: 15%;
+    display: flex;
+    align-items: center;
+    gap: clamp(14px, 1.8vw, 24px);
+    transform: translate(-50%, -50%);
+}
+
+/* sombra suave detrás del logo para que se lea sobre el código del fondo */
+.screensaver__brand::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -70% -22%;
+    background: radial-gradient(closest-side, rgb(3 3 3 / 0.82), rgb(3 3 3 / 0.55) 55%, transparent);
+}
+
+.screensaver__mark {
+    display: block;
+    width: auto;
+    height: clamp(58px, 9vmin, 96px);
+    filter: drop-shadow(0 0 10px rgb(255 255 255 / 0.22));
+}
+
+.screensaver__text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35em;
+    line-height: 1.1;
+}
+
+.screensaver__name {
+    white-space: nowrap;
+    font-family: var(--brand);
+    font-weight: 600;
+    font-size: clamp(20px, 3.3vw, 42px);
+    letter-spacing: 0.2em;
+    color: #ffffff;
+}
+
+.screensaver__sub {
+    font-family: var(--mono);
+    font-size: clamp(10px, 1.15vw, 15px);
+    letter-spacing: 0.24em;
+    color: #b4b4b4;
+    text-transform: uppercase;
+}
+
+/* respiración lenta del logo y glitch del nombre: solo corren con el protector
+   visible, así no gastan nada el resto del tiempo */
+.screensaver__mark,
+.screensaver__name::before,
+.screensaver__name::after {
+    animation-play-state: paused;
+}
+
+.screensaver__mark {
+    animation: ss-breathe 6s ease-in-out infinite;
+    animation-play-state: paused;
+}
+
+.is-screensaver .screensaver__mark,
+.is-screensaver .screensaver__name::before,
+.is-screensaver .screensaver__name::after {
+    animation-play-state: running;
+}
+
+@keyframes ss-breathe {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.72; }
+}
+
+@media (max-width: 600px) {
+    .screensaver__brand {
+        flex-direction: column;
+        text-align: center;
+    }
+
+    .screensaver__name {
+        font-size: clamp(16px, 5.6vw, 24px);
+        letter-spacing: 0.16em;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .screensaver__mark {
+        animation: none;
+    }
+}

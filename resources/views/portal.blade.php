@@ -18,6 +18,7 @@
         window.CYBER_ENV = {{ Js::from([
             'apps' => $apps,
             'isAdmin' => $isAdmin,
+            'screensaverMinutes' => $portal['screensaver_minutes'] ?? 3,
             'routes' => [
                 'login' => route('admin.login'),
                 'logout' => route('admin.logout'),
@@ -140,6 +141,17 @@
             <span><kbd>Esc</kbd> salir</span>
         </div>
     </footer>
+
+    {{-- Protector de pantalla: solo el planeta girando y el logo --}}
+    <div id="screensaver" class="screensaver" aria-hidden="true">
+        <div class="screensaver__brand">
+            <img class="screensaver__mark" src="{{ asset('images/cybertec-isotipo.png') }}" alt="" width="109" height="125">
+            <span class="screensaver__text">
+                <span class="screensaver__name glitch" data-text="CYBER-ENVIRONMENT">CYBER-ENVIRONMENT</span>
+                <span class="screensaver__sub">{{ $portal['company'] }} · Portal interno</span>
+            </span>
+        </div>
+    </div>
 
     {{-- Secuencia de arranque --}}
     <div id="boot" class="boot" aria-hidden="true">

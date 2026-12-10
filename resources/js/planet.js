@@ -34,6 +34,9 @@ const FOCUS_LATITUDE = 26;
 const BASE_COLOR = '#b8b8b8';
 /** Desplazamiento vertical del encuadre (fracción del alto de la pantalla). */
 const VIEW_SHIFT = 0.07;
+/** En el protector el planeta baja y se aleja un poco para dejar el logo encima. */
+const SCREENSAVER_SHIFT = -0.09;
+const SCREENSAVER_ZOOM = 1.22;
 /** Si el promedio de un cuadro supera esto (≈45 fps), se baja la resolución interna. */
 const SLOW_FRAME = 1 / 45;
 const MIN_PIXEL_RATIO = 1;
@@ -274,6 +277,11 @@ export class Planet {
         this.ghost = null;
         this.paused = false;
         this.looping = false;
+        this.screensaver = false;
+        this.markerFade = 1;
+        this.markerFadeTarget = 1;
+        this.viewShift = VIEW_SHIFT;
+        this.viewShiftTarget = VIEW_SHIFT;
         this.perf = { frames: -60, time: 0 };
         this.tmp = { world: new Vector3(), proj: new Vector3(), inv: new Matrix4(), ndc: new Vector2(), sphere: new Sphere(new Vector3(), 1) };
 
@@ -324,6 +332,19 @@ export class Planet {
             this.resetPerf();
             this.start();
         }
+    }
+
+    /**
+     * Protector de pantalla: los nodos se desvanecen y el planeta gira solo,
+     * con el ángulo de reposo, hasta que vuelva la actividad.
+     */
+    setScreensaver(active) {
+        this.screensaver = active;
+        this.markerFadeTarget = active ? 0 : 1;
+        this.focusing = false;
+        this.zoomTarget = active ? SCREENSAVER_ZOOM : 1;
+        this.viewShiftTarget = active ? SCREENSAVER_SHIFT : VIEW_SHIFT;
+        if (!active) this.lastInteraction = this.timer.getElapsed();
     }
 
     resetPerf() {
@@ -736,7 +757,7 @@ export class Planet {
         const halfTan = Math.tan((FOV / 2) * DEG);
         this.distance = Math.max(BASE_DISTANCE, 1.42 / (halfTan * this.camera.aspect));
         // sube el planeta un poco para dejar aire al titular inferior
-        this.camera.setViewOffset(w, h, 0, h * VIEW_SHIFT, w, h);
+        this.camera.setViewOffset(w, h, 0, h * this.viewShift, w, h);
         this.camera.updateProjectionMatrix();
 
         this.uniforms.uScale.value = (h * this.renderer.getPixelRatio()) / (2 * halfTan);
@@ -761,9 +782,9 @@ export class Planet {
             r.tx = MathUtils.clamp(r.tx + r.vx, -1.15, 1.15);
             r.vy *= 0.93;
             r.vx *= 0.9;
-            const idle = t - this.lastInteraction > 2.5;
+            const idle = this.screensaver || t - this.lastInteraction > 2.5;
             if (idle && !this.reduceMotion && this.selectedId === null && !this.placing) {
-                r.ty += dt * 0.07;
+                r.ty += dt * (this.screensaver ? 0.1 : 0.07);
                 r.tx += (0.32 - r.tx) * dt * 0.4;
             }
         }
@@ -774,6 +795,14 @@ export class Planet {
 
         // zoom
         this.zoom += (this.zoomTarget - this.zoom) * (1 - Math.exp(-dt * 2.5));
+
+        // encuadre vertical (solo cambia al entrar/salir del protector)
+        if (this.viewShift !== this.viewShiftTarget) {
+            this.viewShift += (this.viewShiftTarget - this.viewShift) * (1 - Math.exp(-dt * 2.5));
+            if (Math.abs(this.viewShiftTarget - this.viewShift) < 0.0005) this.viewShift = this.viewShiftTarget;
+            this.camera.setViewOffset(this.width, this.height, 0, this.height * this.viewShift, this.width, this.height);
+            this.camera.updateProjectionMatrix();
+        }
         this.camera.position.z = this.distance * this.zoom;
 
         // color de acento
@@ -797,14 +826,23 @@ export class Planet {
 
     updateMarkers(t, dt) {
         const { world, proj } = this.tmp;
+
+        // desvanecido global de los nodos (protector de pantalla)
+        this.markerFade += (this.markerFadeTarget - this.markerFade) * (1 - Math.exp(-dt * 2.2));
+        if (Math.abs(this.markerFadeTarget - this.markerFade) < 0.002) this.markerFade = this.markerFadeTarget;
+        const fade = this.markerFade;
+        const show = fade > 0;
+
         for (const m of this.markers) {
+            // con fade 0 no se dibujan (ahorra draw calls), pero se siguen proyectando
+            if (m.group.visible !== show) m.group.visible = show;
             world.copy(m.tip).applyMatrix4(this.globe.matrixWorld);
             const facing = world.z / world.length();
             const visible = smoothstep(-0.05, 0.3, facing);
 
             const active = m.id === this.selectedId || m.id === this.hoveredId;
             m.emphasis += ((active ? 1 : 0) - m.emphasis) * (1 - Math.exp(-dt * 8));
-            const dim = this.selectedId && m.id !== this.selectedId ? 0.45 : 1;
+            const dim = (this.selectedId && m.id !== this.selectedId ? 0.45 : 1) * fade;
 
             m.head.scale.setScalar(0.085 + m.emphasis * 0.05);
             m.head.material.opacity = visible * dim;
