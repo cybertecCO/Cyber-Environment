@@ -9,6 +9,7 @@ import { CodeStorm } from './code-fade.js';
  * Ctrl + ↑ o tocando 5 veces seguidas el isotipo de Cybertec.
  */
 const TAPS_NEEDED = 5;
+const TAP_GAP = 1200;
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -120,16 +121,19 @@ export function initAdmin({ role: initialRole = null, routes, planet, reduceMoti
         true,
     );
 
-    // táctil: 5 toques rápidos sobre el isotipo
-    let taps = [];
+    // táctil: 5 toques seguidos sobre el isotipo (cada uno a menos de
+    // TAP_GAP ms del anterior; así no importa si el celular va lento)
+    let taps = 0;
+    let lastTap = 0;
     $('.brand')?.addEventListener('click', (e) => {
         e.preventDefault();
         const now = Date.now();
-        taps = [...taps.filter((t) => now - t < 2200), now];
-        if (taps.length >= TAPS_NEEDED) {
-            taps = [];
+        taps = now - lastTap < TAP_GAP ? taps + 1 : 1;
+        lastTap = now;
+        if (taps >= TAPS_NEEDED) {
+            taps = 0;
             unlock();
-        } else if (taps.length === 1) {
+        } else if (taps === 1) {
             portal.deselect();
         }
     });

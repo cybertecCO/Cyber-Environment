@@ -369,6 +369,10 @@ body:not(.has-selection) .lens {
     align-items: center;
     gap: 12px;
     text-decoration: none;
+    /* acceso secreto en celular: 5 toques rápidos sin que el navegador haga zoom */
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
 }
 
 .brand__mark {
