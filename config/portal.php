@@ -53,6 +53,22 @@ return [
         'password_hash' => env('PORTAL_ADMIN_PASSWORD_HASH'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Usuario
+    |--------------------------------------------------------------------------
+    |
+    | Cuenta compartida para abrir las aplicaciones. Sin sesión (usuario o
+    | admin) el portal solo muestra nombres y descripciones, nunca las URLs.
+    | Hash nuevo: php artisan portal:user-password
+    |
+    */
+
+    'user' => [
+        'username' => env('PORTAL_USER_NAME', 'CyberEnvironment'),
+        'password_hash' => env('PORTAL_USER_PASSWORD_HASH'),
+    ],
+
     'apps' => [
         [
             'id' => 'keyscentral',

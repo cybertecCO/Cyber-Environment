@@ -27,6 +27,35 @@ class PortalApps
      */
     public function all(): array
     {
+        return $this->load();
+    }
+
+    /**
+     * Lo que puede ver cada rol: sin sesión no se envía ninguna URL, así que
+     * desde el portal no hay forma de llegar a las aplicaciones.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function forRole(?string $role): array
+    {
+        $apps = $this->load();
+
+        if ($role !== null) {
+            return $apps;
+        }
+
+        return array_map(function (array $app) {
+            unset($app['url']);
+
+            return $app;
+        }, $apps);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function load(): array
+    {
         $base = array_map(
             fn (array $app) => $app + ['custom' => false],
             config('portal.apps', []),

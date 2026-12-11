@@ -17,12 +17,18 @@ Todo el contenido está en [`config/portal.php`](config/portal.php):
 
 > Cambiar `config/portal.php` **no** requiere recompilar: es PHP.
 
-## Modo administrador
+## Sesiones: USER y ADMIN
 
-El acceso de administrador está oculto:
+**Sin sesión nadie puede abrir ninguna aplicación.** El visitante solo ve nombres y descripciones y puede mover el planeta con las flechas. El servidor no le envía las URLs: no están en el HTML ni en el JS.
 
-- **Teclado:** **Ctrl + ↑** (flecha arriba).
-- **Celular/tablet:** toca **5 veces seguidas** el escudo de Cybertec (arriba a la izquierda).
+El login es uno solo, con dos modos:
+
+- **USER** (por defecto): cuenta compartida de Cybertec. Permite abrir las aplicaciones.
+- **ADMIN** (botón **¿ADMIN?** al pie del login; **¿USER?** para volver): además agrega y elimina sitios.
+
+El login es **secreto**: no hay ningún botón ni aviso visible. Solo se abre con **Ctrl + ↑** o tocando **5 veces seguidas** el escudo de Cybertec (celular/tablet). Sin sesión, el panel de cada app no muestra el botón *Abrir*. Con sesión de USER, Ctrl + ↑ abre directamente el modo ADMIN.
+
+> Esto protege el portal. Las aplicaciones en sí tienen sus propias direcciones públicas: quien ya conozca una URL puede escribirla en el navegador.
 
 Con sesión de admin aparece la barra **ADMIN · Agregar sitio · Salir**. Desde ahí puedes:
 
@@ -33,15 +39,18 @@ Los sitios agregados se guardan en `storage/app/private/portal/apps.json`. Ese a
 
 ### Credenciales
 
-Se leen del `.env` y nunca van en el código. La contraseña se guarda como hash bcrypt:
+Se leen del `.env` y nunca van en el código. Las contraseñas se guardan como hash bcrypt, **entre comillas simples**:
 
 ```
+PORTAL_USER_NAME=CyberEnvironment
+PORTAL_USER_PASSWORD_HASH='$2y$12$...'
 PORTAL_ADMIN_EMAIL=correo@cybertec.com.co
-PORTAL_ADMIN_PASSWORD_HASH='$2y$12$...'      # entre comillas simples
+PORTAL_ADMIN_PASSWORD_HASH='$2y$12$...'
 ```
 
-Para cambiar la contraseña ejecuta `php artisan portal:admin-password`, pega la línea que imprime en el `.env` y luego ejecuta `php artisan optimize`.
-El login permite 5 intentos fallidos por minuto por IP.
+Para cambiar una contraseña ejecuta `php artisan portal:user-password` o `php artisan portal:admin-password`. Pega la línea que imprime en el `.env` y luego ejecuta `php artisan optimize`.
+
+El login permite 5 intentos fallidos por minuto por IP, sumando USER y ADMIN.
 
 ## Desarrollo local
 

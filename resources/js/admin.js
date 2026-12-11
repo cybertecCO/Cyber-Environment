@@ -1,9 +1,12 @@
 import { CodeStorm } from './code-fade.js';
 
 /**
- * Combinación secreta: Ctrl + ↑
- * (Ctrl + flecha arriba no hace nada en el navegador fuera de un campo de texto.)
- * En pantallas táctiles: tocar 5 veces seguidas el isotipo de Cybertec.
+ * Sesiones del portal: login global con dos modos.
+ *   USER  (por defecto) → cuenta compartida; permite abrir las aplicaciones.
+ *   ADMIN (botón ¿ADMIN?) → además agrega y elimina sitios.
+ *
+ * El acceso es secreto: no hay ningún botón visible. Se abre solo con
+ * Ctrl + ↑ o tocando 5 veces seguidas el isotipo de Cybertec.
  */
 const TAPS_NEEDED = 5;
 
@@ -12,15 +15,15 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 /**
  * @param {{
- *   isAdmin: boolean,
- *   routes: { login: string, logout: string, apps: string },
+ *   role: 'user' | 'admin' | null,
+ *   routes: { login: string, adminLogin: string, logout: string, apps: string },
  *   planet: import('./planet.js').Planet | null,
  *   reduceMotion: boolean,
  *   setBackdropPaused?: (paused: boolean) => void,
- *   portal: { addApp: Function, removeApp: Function, select: Function, deselect: Function, selected: Function, refresh: Function },
+ *   portal: { addApp: Function, removeApp: Function, setApps: Function, select: Function, deselect: Function, selected: Function, refresh: Function },
  * }} ctx
  */
-export function initAdmin({ isAdmin, routes, planet, reduceMotion, portal, setBackdropPaused = () => {} }) {
+export function initAdmin({ role: initialRole = null, routes, planet, reduceMotion, portal, setBackdropPaused = () => {} }) {
     const body = document.body;
     const storm = new CodeStorm($('#code-fade'), {
         reduceMotion,
@@ -42,7 +45,8 @@ export function initAdmin({ isAdmin, routes, planet, reduceMotion, portal, setBa
     const deleteBtn = $('#detail-delete');
     const toastEl = $('#toast');
 
-    let admin = isAdmin;
+    let role = initialRole;
+    let loginMode = 'user';
     let busy = false;
     let csrf = $('meta[name="csrf-token"]')?.content ?? '';
 
@@ -95,9 +99,10 @@ export function initAdmin({ isAdmin, routes, planet, reduceMotion, portal, setBa
     const firstErrors = (json) =>
         json.errors ? Object.values(json.errors).map((list) => list[0]).join(' ') : json.message;
 
-    const setAdmin = (value) => {
-        admin = value;
-        body.classList.toggle('is-admin', value);
+    const setRole = (value) => {
+        role = value;
+        body.classList.toggle('is-user', Boolean(value));
+        body.classList.toggle('is-admin', value === 'admin');
         portal.refresh();
     };
 
@@ -129,30 +134,76 @@ export function initAdmin({ isAdmin, routes, planet, reduceMotion, portal, setBa
         }
     });
 
+    /** Atajo: sin sesión → login USER; con USER → login ADMIN; con ADMIN → agregar sitio. */
     function unlock() {
-        if (busy) return;
-        if (admin) {
+        if (role === 'admin') {
             openDrawer();
             return;
         }
-        if (!login.hidden) return;
+        openLogin(role === 'user' ? 'admin' : 'user');
+    }
+
+    /** La lluvia cubre la pantalla y el login aparece en medio (USER por defecto). */
+    function openLogin(nextMode = 'user') {
+        if (busy) return;
+        if (!login.hidden) {
+            setMode(nextMode);
+            return;
+        }
 
         busy = true;
         portal.deselect();
-        // la lluvia cubre la pantalla y se queda cayendo detrás del login
-        storm.cover({ onCovered: showLogin }).then(() => {
+        storm.cover({ onCovered: () => showLogin(nextMode) }).then(() => {
             busy = false;
-            setTimeout(() => loginForm.elements.email.focus(), reduceMotion ? 0 : 450);
+            setTimeout(() => loginForm.elements.identity.focus(), reduceMotion ? 0 : 450);
         });
     }
 
     /* ------------------------------------------------------------ login */
 
     const wait = (ms) => new Promise((r) => setTimeout(r, reduceMotion ? 0 : ms));
+    const panel = login.querySelector('.admin-login__panel');
+    const roleWord = $('#login-role');
+    const switchBtn = $('#login-switch');
 
-    function showLogin() {
+    const MODES = {
+        user: { kicker: 'acceso de usuario // cybertec', word: 'USER', label: 'Usuario', type: 'text', other: '¿ADMIN?' },
+        admin: { kicker: 'acceso restringido // nivel root', word: 'ADMIN', label: 'Correo', type: 'email', other: '¿USER?' },
+    };
+
+    /** Cambia entre login de usuario y de administrador. */
+    function setMode(next, animate = true) {
+        loginMode = next;
+        const m = MODES[next];
+        const identity = loginForm.elements.identity;
+
+        login.dataset.mode = next;
+        $('#login-kicker').textContent = m.kicker;
+        roleWord.textContent = m.word;
+        roleWord.dataset.text = m.word;
+        $('#login-id-label').textContent = m.label;
+        identity.type = m.type;
+        identity.value = '';
+        loginForm.elements.password.value = '';
         loginError.textContent = '';
+        switchBtn.textContent = m.other;
+
+        if (animate) {
+            panel.classList.remove('is-switching');
+            void panel.offsetWidth;
+            panel.classList.add('is-switching');
+            identity.focus();
+        }
+    }
+
+    switchBtn.addEventListener('click', () => setMode(loginMode === 'user' ? 'admin' : 'user'));
+    panel.addEventListener('animationend', (e) => {
+        if (e.animationName === 'login-switch') panel.classList.remove('is-switching');
+    });
+
+    function showLogin(nextMode = 'user') {
         loginForm.reset();
+        setMode(nextMode, false);
         login.classList.remove('is-granted', 'is-leaving');
         login.hidden = false;
         body.classList.add('admin-login-open');
@@ -180,10 +231,10 @@ export function initAdmin({ isAdmin, routes, planet, reduceMotion, portal, setBa
         e.preventDefault();
         if (busy) return;
 
-        const email = loginForm.elements.email.value.trim();
+        const identity = loginForm.elements.identity.value.trim();
         const password = loginForm.elements.password.value;
-        if (!email || !password) {
-            fail('Escribe tu correo y tu contraseña.');
+        if (!identity || !password) {
+            fail(loginMode === 'admin' ? 'Escribe tu correo y tu contraseña.' : 'Escribe tu usuario y tu contraseña.');
             return;
         }
 
@@ -192,7 +243,9 @@ export function initAdmin({ isAdmin, routes, planet, reduceMotion, portal, setBa
         submit.disabled = true;
         submit.querySelector('span').textContent = 'Verificando…';
 
-        const { ok, json } = await request(routes.login, { data: { email, password } });
+        const { ok, json } = loginMode === 'admin'
+            ? await request(routes.adminLogin, { data: { email: identity, password } })
+            : await request(routes.login, { data: { username: identity, password } });
 
         submit.disabled = false;
         submit.querySelector('span').textContent = 'Acceder';
@@ -210,12 +263,13 @@ export function initAdmin({ isAdmin, routes, planet, reduceMotion, portal, setBa
         loginError.textContent = '';
         await wait(750);
 
-        // el panel se va, el portal pasa a modo admin bajo la lluvia y esta drena
+        // el panel se va, el portal recibe las URLs bajo la lluvia y esta drena
         await fadeOutPanel();
-        setAdmin(true);
+        portal.setApps(json.apps ?? []);
+        setRole(json.role);
         await storm.drain();
         busy = false;
-        toast('Modo administrador activado');
+        toast(json.role === 'admin' ? 'Modo administrador activado' : 'Sesión iniciada: ya puedes abrir las aplicaciones');
     });
 
     function fail(message) {
@@ -235,18 +289,22 @@ export function initAdmin({ isAdmin, routes, planet, reduceMotion, portal, setBa
 
     $('#admin-add').addEventListener('click', openDrawer);
 
-    $('#admin-logout').addEventListener('click', async () => {
-        const { ok, json } = await request(routes.logout);
-        if (json.token) {
-            csrf = json.token;
-            $('meta[name="csrf-token"]')?.setAttribute('content', csrf);
-        }
-        if (ok) {
-            closeDrawer();
-            setAdmin(false);
-            toast('Sesión de administrador cerrada');
-        }
-    });
+    $$('[data-logout]').forEach((btn) =>
+        btn.addEventListener('click', async () => {
+            const { ok, json } = await request(routes.logout);
+            if (json.token) {
+                csrf = json.token;
+                $('meta[name="csrf-token"]')?.setAttribute('content', csrf);
+            }
+            if (ok) {
+                closeDrawer();
+                portal.deselect();
+                portal.setApps(json.apps ?? []); // vuelve la lista sin URLs
+                setRole(null);
+                toast('Sesión cerrada');
+            }
+        }),
+    );
 
     /* -------------------------------------------------- agregar sitio */
 
@@ -421,7 +479,9 @@ export function initAdmin({ isAdmin, routes, planet, reduceMotion, portal, setBa
     );
 
     return {
-        isAdmin: () => admin,
+        isAdmin: () => role === 'admin',
+        role: () => role,
+        openLogin,
         isBusy: () => storm.active || !login.hidden || !drawer.hidden,
         resetDelete,
     };

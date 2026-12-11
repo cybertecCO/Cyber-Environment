@@ -5,53 +5,10 @@ namespace App\Http\Controllers;
 use App\Support\PortalApps;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 
 class AdminController extends Controller
 {
-    private const MAX_ATTEMPTS = 5;
-
-    public function login(Request $request): JsonResponse
-    {
-        $credentials = $request->validate([
-            'email' => ['required', 'string', 'max:255'],
-            'password' => ['required', 'string', 'max:255'],
-        ]);
-
-        $key = 'portal-admin-login:'.$request->ip();
-
-        if (RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS)) {
-            $seconds = RateLimiter::availableIn($key);
-
-            return response()->json([
-                'message' => "Demasiados intentos. Espera {$seconds} s.",
-            ], 429);
-        }
-
-        if (! $this->validCredentials($credentials['email'], $credentials['password'])) {
-            RateLimiter::hit($key, 60);
-
-            return response()->json(['message' => 'Credenciales incorrectas.'], 422);
-        }
-
-        RateLimiter::clear($key);
-        $request->session()->regenerate();
-        $request->session()->put('portal_admin', true);
-
-        return response()->json(['ok' => true]);
-    }
-
-    public function logout(Request $request): JsonResponse
-    {
-        $request->session()->forget('portal_admin');
-        $request->session()->regenerate();
-        $request->session()->regenerateToken();
-
-        return response()->json(['ok' => true, 'token' => csrf_token()]);
-    }
-
     public function store(Request $request, PortalApps $apps): JsonResponse
     {
         $data = $request->validate([
@@ -89,20 +46,5 @@ class AdminController extends Controller
         }
 
         return response()->json(['ok' => true]);
-    }
-
-    private function validCredentials(string $email, string $password): bool
-    {
-        $adminEmail = (string) config('portal.admin.email');
-        $hash = (string) config('portal.admin.password_hash');
-
-        if ($adminEmail === '' || $hash === '') {
-            return false;
-        }
-
-        $emailOk = hash_equals(strtolower($adminEmail), strtolower(trim($email)));
-        $passwordOk = Hash::check($password, $hash);
-
-        return $emailOk && $passwordOk;
     }
 }

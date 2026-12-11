@@ -17,17 +17,18 @@
     <script>
         window.CYBER_ENV = {{ Js::from([
             'apps' => $apps,
-            'isAdmin' => $isAdmin,
+            'role' => $role,
             'screensaverMinutes' => $portal['screensaver_minutes'] ?? 3,
             'routes' => [
-                'login' => route('admin.login'),
-                'logout' => route('admin.logout'),
+                'login' => route('login'),
+                'adminLogin' => route('admin.login'),
+                'logout' => route('logout'),
                 'apps' => route('admin.apps.store'),
             ],
         ]) }};
     </script>
 </head>
-<body class="is-booting{{ $isAdmin ? ' is-admin' : '' }}">
+<body class="is-booting{{ $role ? ' is-user' : '' }}{{ $role === 'admin' ? ' is-admin' : '' }}">
 
     {{-- Capas de fondo --}}
     <canvas id="code-layer" class="layer layer--code" aria-hidden="true"></canvas>
@@ -80,7 +81,13 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                     <span>Agregar sitio</span>
                 </button>
-                <button type="button" id="admin-logout" class="btn btn--ghost btn--sm">Salir</button>
+                <button type="button" class="btn btn--ghost btn--sm" data-logout>Salir</button>
+            </div>
+
+            {{-- Sesión de usuario --}}
+            <div class="user-bar">
+                <span class="admin-tag user-tag" data-text="USER">USER</span>
+                <button type="button" class="btn btn--ghost btn--sm" data-logout>Salir</button>
             </div>
 
             <div class="clock" aria-label="Hora local">
@@ -137,7 +144,7 @@
         </div>
         <div class="hud__hints">
             <span><kbd>←</kbd><kbd>→</kbd> navegar</span>
-            <span><kbd>Enter</kbd> abrir</span>
+            <span class="hud__open"><kbd>Enter</kbd> abrir</span>
             <span><kbd>Esc</kbd> salir</span>
         </div>
     </footer>
@@ -168,19 +175,19 @@
     {{-- Transición de líneas de código --}}
     <canvas id="code-fade" class="code-fade" aria-hidden="true"></canvas>
 
-    {{-- Login de administrador (se desbloquea con la combinación secreta) --}}
-    <div id="admin-login" class="admin-login" role="dialog" aria-modal="true" aria-labelledby="admin-login-title" hidden>
+    {{-- Login global (secreto: Ctrl + ↑ o 5 toques al escudo). USER por defecto, ¿ADMIN? para cambiar --}}
+    <div id="admin-login" class="admin-login" role="dialog" aria-modal="true" aria-labelledby="admin-login-title" data-mode="user" hidden>
         <div class="admin-login__panel">
-            <p class="admin-login__kicker"><span class="dot"></span> acceso restringido // nivel root</p>
+            <p class="admin-login__kicker"><span class="dot"></span> <span id="login-kicker">acceso de usuario // cybertec</span></p>
             <h2 id="admin-login-title" class="admin-login__title">
                 <span class="admin-login__welcome">Bienvenido</span>
-                <span class="admin-glitch" data-text="ADMIN">ADMIN</span>
+                <span id="login-role" class="admin-glitch" data-text="USER">USER</span>
             </h2>
 
             <form id="admin-login-form" class="admin-form" novalidate>
                 <label class="field">
-                    <span class="field__label">Correo</span>
-                    <input type="email" name="email" autocomplete="username" required spellcheck="false">
+                    <span id="login-id-label" class="field__label">Usuario</span>
+                    <input type="text" name="identity" autocomplete="username" required spellcheck="false" autocapitalize="off">
                 </label>
                 <label class="field">
                     <span class="field__label">Contraseña</span>
@@ -195,6 +202,8 @@
                     <button type="button" class="btn btn--ghost" data-admin-close>Cancelar</button>
                 </div>
             </form>
+
+            <button type="button" id="login-switch" class="admin-login__switch">¿ADMIN?</button>
         </div>
     </div>
 
@@ -283,7 +292,11 @@
             <p>Activa JavaScript para ver el entorno 3D. Accesos directos:</p>
             <ul>
                 @foreach ($apps as $app)
-                    <li><a href="{{ $app['url'] }}" target="_blank" rel="noopener noreferrer">{{ $app['name'] }} — {{ $app['category'] }}</a></li>
+                    @isset($app['url'])
+                        <li><a href="{{ $app['url'] }}" target="_blank" rel="noopener noreferrer">{{ $app['name'] }} — {{ $app['category'] }}</a></li>
+                    @else
+                        <li>{{ $app['name'] }} — {{ $app['category'] }}</li>
+                    @endisset
                 @endforeach
             </ul>
         </div>

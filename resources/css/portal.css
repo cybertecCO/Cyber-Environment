@@ -1823,9 +1823,6 @@ kbd {
         display: none;
     }
 
-    .admin-bar .btn--ghost {
-        display: none;
-    }
 
     .drawer {
         top: auto;
@@ -2007,4 +2004,86 @@ body.is-covered > :not(#code-fade):not(#admin-login) {
     .screensaver__mark {
         animation: none;
     }
+}
+
+/* --------------------------------------------------------------------------
+   Sesiones: USER / ADMIN / sin sesión
+   -------------------------------------------------------------------------- */
+
+.user-bar {
+    display: none;
+    align-items: center;
+    gap: 10px;
+}
+
+.is-user:not(.is-admin) .user-bar {
+    display: flex;
+    animation: drop 0.4s var(--ease);
+}
+
+/* USER: mismo glitch que ADMIN, pero en contorno para distinguirlos */
+.user-tag {
+    color: #ffffff;
+    background: #050505;
+    box-shadow: inset 0 0 0 1px #ffffff;
+}
+
+/* Detalle sin sesión: sin botón de abrir ni dirección */
+.detail__host[hidden],
+#detail-open[hidden] {
+    display: none;
+}
+
+/* Login global: botón ¿ADMIN? / ¿USER? */
+.admin-login__switch {
+    display: block;
+    margin: 22px auto 0;
+    padding: 12px 6px 0;
+    width: 100%;
+    border-top: 1px dashed rgb(255 255 255 / 0.14);
+    font-family: var(--brand);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.34em;
+    color: var(--muted);
+    text-align: center;
+    transition: color 0.25s, letter-spacing 0.35s var(--ease);
+}
+
+.admin-login__switch:hover,
+.admin-login__switch:focus-visible {
+    color: #ffffff;
+    letter-spacing: 0.42em;
+}
+
+/* cambio de modo: sacudida corta tipo glitch (solo transform/opacity) */
+.admin-login__panel.is-switching {
+    animation: login-switch 0.34s steps(1) 1;
+}
+
+.admin-login__panel.is-switching .admin-glitch {
+    animation: admin-jump 0.34s steps(1) 1;
+    animation-delay: -0.29s;
+}
+
+.admin-login__panel.is-switching .admin-glitch::before {
+    animation: admin-glitch-a 0.34s steps(1) 1;
+    animation-delay: -0.29s;
+}
+
+.admin-login__panel.is-switching .admin-glitch::after {
+    animation: admin-glitch-b 0.34s steps(1) 1;
+    animation-delay: -0.29s;
+}
+
+@keyframes login-switch {
+    0% { transform: translateX(-4px) skewX(-3deg); opacity: 0.85; }
+    25% { transform: translateX(5px); opacity: 1; }
+    50% { transform: translateX(-2px) skewX(2deg); }
+    75%, 100% { transform: none; }
+}
+
+/* sin sesión no se puede abrir nada: tampoco se sugiere */
+body:not(.is-user) .hud__open {
+    display: none;
 }

@@ -2,7 +2,7 @@ import { Planet } from './planet.js';
 import { CodeRain } from './code-rain.js';
 import { initAdmin } from './admin.js';
 
-const { apps = [], isAdmin = false, routes = {}, screensaverMinutes = 3 } = window.CYBER_ENV ?? {};
+const { apps = [], role = null, routes = {}, screensaverMinutes = 3 } = window.CYBER_ENV ?? {};
 
 const DEFAULT_ACCENT = '#d6d6d6';
 const DEFAULT_ACCENT_ALT = '#7a7a7a';
@@ -125,6 +125,13 @@ function removeApp(id) {
     renderApps();
 }
 
+/** Reemplaza la lista (al iniciar/cerrar sesión llegan o se quitan las URLs). */
+function setApps(list) {
+    if (selected) deselect();
+    apps.splice(0, apps.length, ...list);
+    renderApps();
+}
+
 function refreshAdminUI() {
     els.detailDelete.hidden = !(admin?.isAdmin() && selected?.custom);
     admin?.resetDelete();
@@ -215,9 +222,16 @@ function select(id, { updateHash = true } = {}) {
     els.detailName.textContent = app.name;
     els.detailName.dataset.text = app.name;
     els.detailDescription.textContent = app.description;
-    els.detailOpen.href = app.url;
+    // sin sesión el servidor no manda la URL: no hay botón para abrir ni
+    // ninguna pista de que exista un login (es secreto)
+    const locked = !app.url;
+    const host = locked ? null : new URL(app.url).host;
+    if (locked) els.detailOpen.removeAttribute('href');
+    else els.detailOpen.href = app.url;
+    els.detailOpen.hidden = locked;
     els.detailOpen.querySelector('span').textContent = `Abrir ${app.name}`;
-    els.detailHost.textContent = new URL(app.url).host;
+    els.detailHost.textContent = host ?? '';
+    els.detailHost.hidden = locked;
     els.detail.hidden = false;
     refreshAdminUI();
     // reinicia la animación de entrada
@@ -233,12 +247,19 @@ function select(id, { updateHash = true } = {}) {
     planet?.setAccent(app.color, 1);
     rain.setAccent(app.color);
 
-    const host = new URL(app.url).host;
-    typeLines([
-        `> resolviendo nodo ${app.code.toLowerCase()} ...`,
-        `> destino: ${host}`,
-        isTouch ? '> enlace listo — toca Abrir para entrar' : '> enlace listo — pulsa Enter para abrir',
-    ]);
+    typeLines(
+        locked
+            ? [
+                  `> resolviendo nodo ${app.code.toLowerCase()} ...`,
+                  '> destino: ████████ [cifrado]',
+                  '> enlace no disponible',
+              ]
+            : [
+                  `> resolviendo nodo ${app.code.toLowerCase()} ...`,
+                  `> destino: ${host}`,
+                  isTouch ? '> enlace listo — toca Abrir para entrar' : '> enlace listo — pulsa Enter para abrir',
+              ],
+    );
 
     if (updateHash) history.replaceState(null, '', `#${app.id}`);
 }
@@ -482,8 +503,13 @@ renderApps();
 
 els.detailClose.addEventListener('click', deselect);
 
+// sin sesión no hay enlace: Enter no hace nada
+els.detailOpen.addEventListener('click', (e) => {
+    if (!selected?.url) e.preventDefault();
+});
+
 admin = initAdmin({
-    isAdmin,
+    role,
     routes,
     planet,
     reduceMotion,
@@ -495,6 +521,7 @@ admin = initAdmin({
     portal: {
         addApp,
         removeApp,
+        setApps,
         select,
         deselect,
         selected: () => selected,

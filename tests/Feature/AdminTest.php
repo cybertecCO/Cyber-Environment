@@ -14,7 +14,7 @@ class AdminTest extends TestCase
         parent::setUp();
 
         Storage::fake('local');
-        RateLimiter::clear('portal-admin-login:127.0.0.1');
+        RateLimiter::clear('portal-login:127.0.0.1');
 
         config([
             'portal.admin.email' => 'admin@example.com',
@@ -141,7 +141,7 @@ class AdminTest extends TestCase
     public function test_logout_removes_admin_session(): void
     {
         $this->withSession(['portal_admin' => true])
-            ->postJson('/admin/logout')
+            ->postJson('/logout')
             ->assertOk()
             ->assertSessionMissing('portal_admin');
     }

@@ -2,14 +2,17 @@
 
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\PortalController;
+use App\Http\Controllers\SessionController;
 use App\Http\Middleware\EnsurePortalAdmin;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', PortalController::class)->name('portal');
 
+Route::post('login', [SessionController::class, 'user'])->middleware('throttle:30,1')->name('login');
+Route::post('logout', [SessionController::class, 'logout'])->name('logout');
+
 Route::prefix('admin')->name('admin.')->group(function () {
-    Route::post('login', [AdminController::class, 'login'])->middleware('throttle:30,1')->name('login');
-    Route::post('logout', [AdminController::class, 'logout'])->name('logout');
+    Route::post('login', [SessionController::class, 'admin'])->middleware('throttle:30,1')->name('login');
 
     Route::middleware(EnsurePortalAdmin::class)->group(function () {
         Route::post('apps', [AdminController::class, 'store'])->name('apps.store');
