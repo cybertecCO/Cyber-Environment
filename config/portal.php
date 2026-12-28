@@ -41,8 +41,9 @@ return [
     | Administrador
     |--------------------------------------------------------------------------
     |
-    | Las credenciales NO van en el código: se leen del .env.
-    | La contraseña se guarda como hash bcrypt. Para generar uno nuevo:
+    | Las credenciales NO van en el código. El hash del .env es solo el valor
+    | inicial: si la contraseña se cambia desde el portal o con artisan, manda
+    | la de storage/app/private/portal/credentials.json. Para cambiarla:
     |
     |   php artisan portal:admin-password
     |
@@ -60,7 +61,7 @@ return [
     |
     | Cuenta compartida para abrir las aplicaciones. Sin sesión (usuario o
     | admin) el portal solo muestra nombres y descripciones, nunca las URLs.
-    | Hash nuevo: php artisan portal:user-password
+    | Cambiarla: php artisan portal:user-password
     |
     */
 

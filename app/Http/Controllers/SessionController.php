@@ -4,9 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Support\PortalAccess;
 use App\Support\PortalApps;
+use App\Support\PortalCredentials;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\RateLimiter;
 class SessionController extends Controller
 {
     private const MAX_ATTEMPTS = 5;
+
+    public function __construct(private PortalCredentials $credentials) {}
 
     /** Inicio de sesión de usuario (cuenta compartida). */
     public function user(Request $request, PortalApps $apps): JsonResponse
@@ -25,8 +27,8 @@ class SessionController extends Controller
         ]);
 
         return $this->attempt($request, $apps, PortalAccess::USER, fn () => $this->matches(
+            'user',
             config('portal.user.username'),
-            config('portal.user.password_hash'),
             $data['username'],
             $data['password'],
         ));
@@ -41,8 +43,8 @@ class SessionController extends Controller
         ]);
 
         return $this->attempt($request, $apps, PortalAccess::ADMIN, fn () => $this->matches(
+            'admin',
             config('portal.admin.email'),
-            config('portal.admin.password_hash'),
             $data['email'],
             $data['password'],
         ));
@@ -80,7 +82,7 @@ class SessionController extends Controller
 
         RateLimiter::clear($key);
         $request->session()->regenerate();
-        $request->session()->put($sessionKey, true);
+        PortalAccess::grant($request, $sessionKey);
 
         $role = PortalAccess::role($request);
 
@@ -88,17 +90,16 @@ class SessionController extends Controller
         return response()->json(['ok' => true, 'role' => $role, 'apps' => $apps->forRole($role)]);
     }
 
-    private function matches(?string $expectedId, ?string $hash, string $id, string $password): bool
+    private function matches(string $role, ?string $expectedId, string $id, string $password): bool
     {
         $expectedId = (string) $expectedId;
-        $hash = (string) $hash;
 
-        if ($expectedId === '' || $hash === '') {
+        if ($expectedId === '') {
             return false;
         }
 
         $idOk = hash_equals(mb_strtolower(trim($expectedId)), mb_strtolower(trim($id)));
-        $passwordOk = Hash::check($password, $hash);
+        $passwordOk = $this->credentials->check($role, $password);
 
         return $idOk && $passwordOk;
     }

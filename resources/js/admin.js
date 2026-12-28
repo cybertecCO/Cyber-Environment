@@ -3,7 +3,7 @@ import { CodeStorm } from './code-fade.js';
 /**
  * Sesiones del portal: login global con dos modos.
  *   USER  (por defecto) → cuenta compartida; permite abrir las aplicaciones.
- *   ADMIN (botón ¿ADMIN?) → además agrega y elimina sitios.
+ *   ADMIN (botón ¿ADMIN?) → además agrega y elimina sitios, y cambia las contraseñas.
  *
  * El acceso es secreto: no hay ningún botón visible. Se abre solo con
  * Ctrl + ↑ o tocando 5 veces seguidas el isotipo de Cybertec.
@@ -17,7 +17,7 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 /**
  * @param {{
  *   role: 'user' | 'admin' | null,
- *   routes: { login: string, adminLogin: string, logout: string, apps: string },
+ *   routes: { login: string, adminLogin: string, logout: string, apps: string, password: string },
  *   planet: import('./planet.js').Planet | null,
  *   reduceMotion: boolean,
  *   setBackdropPaused?: (paused: boolean) => void,
@@ -43,6 +43,9 @@ export function initAdmin({ role: initialRole = null, routes, planet, reduceMoti
     const drawer = $('#admin-drawer');
     const siteForm = $('#site-form');
     const siteError = $('#site-form-error');
+    const passwordDrawer = $('#password-drawer');
+    const passwordForm = $('#password-form');
+    const passwordError = $('#password-form-error');
     const deleteBtn = $('#detail-delete');
     const toastEl = $('#toast');
 
@@ -302,6 +305,7 @@ export function initAdmin({ role: initialRole = null, routes, planet, reduceMoti
             }
             if (ok) {
                 closeDrawer();
+                closePasswords();
                 portal.deselect();
                 portal.setApps(json.apps ?? []); // vuelve la lista sin URLs
                 setRole(null);
@@ -315,6 +319,7 @@ export function initAdmin({ role: initialRole = null, routes, planet, reduceMoti
     const mode = () => siteForm.elements.position_mode.value;
 
     function openDrawer() {
+        closePasswords();
         portal.deselect();
         drawer.hidden = false;
         body.classList.add('drawer-open');
@@ -433,6 +438,63 @@ export function initAdmin({ role: initialRole = null, routes, planet, reduceMoti
         toast(`Nodo "${json.app.name}" creado`);
     });
 
+    /* ---------------------------------------------- cambiar contraseñas */
+
+    $('#admin-passwords').addEventListener('click', openPasswords);
+
+    function openPasswords() {
+        closeDrawer();
+        portal.deselect();
+        passwordForm.reset();
+        passwordError.textContent = '';
+        passwordDrawer.hidden = false;
+        body.classList.add('drawer-open');
+        setTimeout(() => passwordForm.elements.current_password.focus(), 50);
+    }
+
+    function closePasswords() {
+        if (passwordDrawer.hidden) return;
+        passwordDrawer.hidden = true;
+        passwordForm.reset(); // no deja contraseñas escritas en la página
+        body.classList.remove('drawer-open');
+    }
+
+    $$('[data-password-close]').forEach((btn) => btn.addEventListener('click', closePasswords));
+
+    passwordForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (busy) return;
+        passwordError.textContent = '';
+
+        const f = passwordForm.elements;
+        const account = f.account.value;
+
+        busy = true;
+        const submit = passwordForm.querySelector('[type="submit"]');
+        submit.disabled = true;
+
+        const { ok, json } = await request(routes.password, {
+            method: 'PUT',
+            data: {
+                account,
+                current_password: f.current_password.value,
+                password: f.password.value,
+                password_confirmation: f.password_confirmation.value,
+            },
+        });
+
+        submit.disabled = false;
+        busy = false;
+
+        if (!ok) {
+            passwordError.textContent = firstErrors(json);
+            return;
+        }
+
+        closePasswords();
+        toast(account === 'admin' ? 'Tu contraseña se cambió' : 'La contraseña del usuario se cambió');
+    });
+
     /* --------------------------------------------------- eliminar nodo */
 
     let confirmTimer;
@@ -477,6 +539,9 @@ export function initAdmin({ role: initialRole = null, routes, planet, reduceMoti
             } else if (!drawer.hidden) {
                 e.stopPropagation();
                 closeDrawer();
+            } else if (!passwordDrawer.hidden) {
+                e.stopPropagation();
+                closePasswords();
             }
         },
         true,
@@ -486,7 +551,7 @@ export function initAdmin({ role: initialRole = null, routes, planet, reduceMoti
         isAdmin: () => role === 'admin',
         role: () => role,
         openLogin,
-        isBusy: () => storm.active || !login.hidden || !drawer.hidden,
+        isBusy: () => storm.active || !login.hidden || !drawer.hidden || !passwordDrawer.hidden,
         resetDelete,
     };
 }

@@ -24,6 +24,7 @@
                 'adminLogin' => route('admin.login'),
                 'logout' => route('logout'),
                 'apps' => route('admin.apps.store'),
+                'password' => route('admin.password.update'),
             ],
         ]) }};
     </script>
@@ -80,6 +81,10 @@
                 <button type="button" id="admin-add" class="btn btn--primary btn--sm">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                     <span>Agregar sitio</span>
+                </button>
+                <button type="button" id="admin-passwords" class="btn btn--ghost btn--sm" aria-label="Contraseñas">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11"/></svg>
+                    <span>Contraseñas</span>
                 </button>
                 <button type="button" class="btn btn--ghost btn--sm" data-logout>Salir</button>
             </div>
@@ -281,6 +286,47 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                 </button>
                 <button type="button" class="btn btn--ghost" data-drawer-close>Cancelar</button>
+            </div>
+        </form>
+    </aside>
+
+    {{-- Panel para cambiar las contraseñas --}}
+    <aside id="password-drawer" class="drawer" aria-labelledby="password-title" hidden>
+        <form id="password-form" class="admin-form drawer__form" novalidate>
+            <div class="drawer__head">
+                <p class="drawer__kicker">// credenciales</p>
+                <h2 id="password-title" class="drawer__title">Cambiar contraseña</h2>
+                <button type="button" class="drawer__close" data-password-close aria-label="Cerrar">×</button>
+            </div>
+
+            <div class="drawer__body">
+                <fieldset class="field">
+                    <legend class="field__label">Cuenta</legend>
+                    <div class="segmented" role="radiogroup">
+                        <label><input type="radio" name="account" value="user" checked><span>Usuario</span></label>
+                        <label><input type="radio" name="account" value="admin"><span>Administrador</span></label>
+                    </div>
+                    <p class="field__hint">Se cerrarán las demás sesiones abiertas de esa cuenta.</p>
+                </fieldset>
+                <label class="field">
+                    <span class="field__label">Tu contraseña actual de administrador *</span>
+                    <input type="password" name="current_password" maxlength="255" autocomplete="current-password" required>
+                </label>
+                <label class="field">
+                    <span class="field__label">Contraseña nueva *</span>
+                    <input type="password" name="password" minlength="8" maxlength="72" autocomplete="new-password" required placeholder="Mínimo 8 caracteres">
+                </label>
+                <label class="field">
+                    <span class="field__label">Repite la contraseña nueva *</span>
+                    <input type="password" name="password_confirmation" maxlength="72" autocomplete="new-password" required>
+                </label>
+
+                <p id="password-form-error" class="admin-form__error" role="alert"></p>
+            </div>
+
+            <div class="drawer__foot">
+                <button type="submit" class="btn btn--primary"><span>Guardar</span></button>
+                <button type="button" class="btn btn--ghost" data-password-close>Cancelar</button>
             </div>
         </form>
     </aside>
