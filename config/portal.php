@@ -20,6 +20,9 @@ return [
 
     'company' => 'Cybertec',
 
+    // página principal: a donde lleva el botón de salida (con el "Bye Bye :)")
+    'homepage' => 'https://cybertec.com.co/',
+
     'headline' => 'Todo Cybertec, en un solo entorno.',
 
     'subheadline' => 'Gira el planeta o elige un nodo para entrar a cada aplicación.',

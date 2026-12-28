@@ -11,6 +11,9 @@ import { CodeStorm } from './code-fade.js';
 const TAPS_NEEDED = 5;
 const TAP_GAP = 1200;
 
+/** Cuánto se ve el "Bye Bye :)" antes de ir a la página principal (ms). */
+const GOODBYE_TIME = 1500;
+
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
@@ -290,6 +293,38 @@ export function initAdmin({ role: initialRole = null, routes, planet, reduceMoti
     $$('[data-admin-close]').forEach((btn) => btn.addEventListener('click', hideLogin));
     login.addEventListener('click', (e) => {
         if (e.target === login) hideLogin();
+    });
+
+    /* ------------------------------------- volver a la página principal */
+
+    const goodbye = $('#goodbye');
+
+    $('#go-home').addEventListener('click', async (e) => {
+        // Ctrl/Mayús + clic: el navegador lo abre en otra pestaña, sin despedida
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        if (busy) return;
+
+        busy = true;
+        const url = e.currentTarget.href;
+        closeDrawer();
+        closePasswords();
+        portal.deselect();
+        await storm.cover({ onCovered: () => (goodbye.hidden = false) });
+        // también con movimiento reducido: hay que alcanzar a leerlo
+        await new Promise((r) => setTimeout(r, GOODBYE_TIME));
+        goodbye.classList.add('is-granted');
+        await wait(350);
+        window.location.assign(url);
+    });
+
+    // con "Atrás" el navegador puede restaurar la página tal como quedó
+    window.addEventListener('pageshow', async (e) => {
+        if (!e.persisted || goodbye.hidden) return;
+        goodbye.hidden = true;
+        goodbye.classList.remove('is-granted');
+        await storm.drain();
+        busy = false;
     });
 
     /* ------------------------------------------------------ barra admin */

@@ -1847,11 +1847,60 @@ kbd {
     }
 }
 
-/* en celular, la barra de admin necesita el sitio del nombre (queda el escudo) */
-@media (max-width: 600px) {
-    .is-admin .brand__text {
+/* Barra superior: lo que no cabe se va quitando según el ancho */
+@media (max-width: 1280px) {
+    .home-link span,
+    .is-admin .clock__date {
         display: none;
     }
+}
+
+@media (max-width: 1000px) {
+    .admin-bar .btn--sm span {
+        display: none;
+    }
+}
+
+@media (max-width: 600px) {
+    .is-admin .clock {
+        display: none;
+    }
+}
+
+/* con sesión, los botones necesitan el sitio del nombre (queda el escudo) */
+@media (max-width: 700px) {
+    .is-user .brand__text {
+        display: none;
+    }
+}
+
+@media (max-width: 480px) {
+    .topbar__right,
+    .admin-bar,
+    .user-bar {
+        gap: 6px;
+    }
+
+    .topbar .btn--sm {
+        padding: 0 10px;
+    }
+}
+
+/* Despedida ("Bye Bye :)") */
+.goodbye .admin-login__title {
+    margin-bottom: 20px;
+}
+
+.goodbye .admin-glitch {
+    font-size: clamp(24px, 7.4vw, 42px);
+    white-space: nowrap;
+}
+
+.goodbye__line {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
 }
 
 @media (max-width: 480px) {
@@ -1867,7 +1916,7 @@ kbd {
    queda debajo no se pinta ni se compone.
    -------------------------------------------------------------------------- */
 
-body.is-covered > :not(#code-fade):not(#admin-login) {
+body.is-covered > :not(#code-fade):not(#admin-login):not(#goodbye) {
     visibility: hidden;
 }
 

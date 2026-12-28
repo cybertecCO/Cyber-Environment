@@ -75,6 +75,12 @@
         </a>
 
         <div class="topbar__right">
+            {{-- Salida a la página principal (el JS muestra antes el "Bye Bye :)") --}}
+            <a href="{{ $portal['homepage'] }}" id="go-home" class="btn btn--ghost btn--sm home-link" aria-label="Volver a la página principal de {{ $portal['company'] }}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5M6.5 9.5V20h11V9.5"/></svg>
+                <span>Página principal</span>
+            </a>
+
             {{-- Barra de administrador (visible solo con sesión de admin) --}}
             <div class="admin-bar" id="admin-bar">
                 <span class="admin-tag" data-text="ADMIN">ADMIN</span>
@@ -209,6 +215,17 @@
             </form>
 
             <button type="button" id="login-switch" class="admin-login__switch">¿ADMIN?</button>
+        </div>
+    </div>
+
+    {{-- Despedida al volver a la página principal (mismo aspecto que el login) --}}
+    <div id="goodbye" class="admin-login goodbye" role="status" hidden>
+        <div class="admin-login__panel">
+            <p class="admin-login__kicker"><span class="dot"></span> cerrando entorno // {{ $portal['company'] }}</p>
+            <p class="admin-login__title">
+                <span class="admin-glitch" data-text="Bye Bye :)">Bye Bye :)</span>
+            </p>
+            <p class="goodbye__line">&gt; volviendo a {{ parse_url($portal['homepage'], PHP_URL_HOST) }}</p>
         </div>
     </div>
 
